@@ -1,0 +1,20 @@
+# data and large outputs
+data/
+*.npy
+*.npz
+*.mat
+*.rar
+*.zip
+*.pt
+*.pth
+*.h5
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# os / editor
+.vscode/
+Thumbs.db
