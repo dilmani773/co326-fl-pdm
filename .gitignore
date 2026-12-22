@@ -28,3 +28,5 @@ docker/nodered/node_modules/
 docker/nodered/context/
 docker/nodered/.npm/
 security/certs/
+tinyml/*.exe
+tinyml/test_ae
