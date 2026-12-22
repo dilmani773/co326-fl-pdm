@@ -1,0 +1,32 @@
+[sim] connected to localhost:1883 as sim-plant1-M1
+[sim] co326/plant1/M1/vibration seq=0 rms=0.0989 kurt=8.02 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=1 rms=0.0989 kurt=6.70 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=2 rms=0.0981 kurt=6.69 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=3 rms=0.0995 kurt=7.45 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=4 rms=0.0958 kurt=7.63 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=5 rms=0.0975 kurt=9.95 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=6 rms=0.0981 kurt=7.35 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=7 rms=0.0993 kurt=7.33 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=8 rms=0.0967 kurt=8.88 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=9 rms=0.0976 kurt=7.57 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=10 rms=0.0970 kurt=6.63 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=11 rms=0.0959 kurt=6.55 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=12 rms=0.1000 kurt=7.71 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=13 rms=0.0977 kurt=9.16 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=14 rms=0.0957 kurt=7.36 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=15 rms=0.0998 kurt=8.37 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=16 rms=0.0965 kurt=7.64 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=17 rms=0.0961 kurt=6.97 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=18 rms=0.0929 kurt=6.65 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=19 rms=0.0995 kurt=7.72 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=20 rms=0.1039 kurt=8.30 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=21 rms=0.1008 kurt=8.35 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=22 rms=0.0986 kurt=7.33 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=23 rms=0.0980 kurt=7.30 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=24 rms=0.0980 kurt=6.38 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=25 rms=0.0973 kurt=7.13 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=26 rms=0.1014 kurt=6.31 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=27 rms=0.0993 kurt=7.34 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=28 rms=0.1003 kurt=7.53 sev=- 21.2 KB
+[sim] co326/plant1/M1/vibration seq=29 rms=0.0970 kurt=8.29 sev=- 21.2 KB
+[sim] disconnected: Normal disconnection

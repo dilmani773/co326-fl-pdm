@@ -20,3 +20,10 @@ venv/
 Thumbs.db
 state/
 .env
+docker/nodered/.config*.json
+docker/nodered/.flows*.backup
+docker/nodered/flows_cred.json
+docker/nodered/lib/
+docker/nodered/node_modules/
+docker/nodered/context/
+docker/nodered/.npm/

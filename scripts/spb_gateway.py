@@ -11,8 +11,11 @@ Plays the Raspberry Pi gateway as a normal Python process.
                  spBv1.0/<group>/DDATA/<node>/<machine>
                  spBv1.0/<group>/DDEATH/<node>/<machine>
                  spBv1.0/<group>/NDEATH/<node>          (MQTT Last Will)
-  Commands     : NCMD "Node Control/Rebirth" -> resend all births
-                 DCMD is logged for now (used in Phase 6)
+  Commands     : NCMD "Node Control/Rebirth"        -> resend all births
+                 DCMD "Device Control/Reset MMAS"   -> clear the MMAS history of that machine
+                 DCMD "Device Control/Rebirth"      -> resend that machine's DBIRTH
+                 DCMD "Device Control/Maintenance"  -> true/false; alarms of that machine are held
+                                                       (Health/Status 3 = maintenance) until set false
 
 Per window the gateway computes (step 3): quick stats, the 10 envelope
 features, the autoencoder score, MMAS and the alarm status, using the
@@ -62,10 +65,15 @@ DEVICE_METRICS = {
     "Machine/Condition": (18, DT.String),
     "Edge/ProcessMs": (19, DT.Float),
 }
+CONTROL_METRICS = {  # writable by DCMD, announced in DBIRTH (Phase 6)
+    "Device Control/Reset MMAS": (50, DT.Boolean),
+    "Device Control/Rebirth": (51, DT.Boolean),
+    "Device Control/Maintenance": (52, DT.Boolean),
+}
 HEALTH_METRICS = {  # only when a model is loaded
     "Health/Score": (40, DT.Float),
     "Health/MMAS": (41, DT.Float),
-    "Health/Status": (42, DT.Int32),        # 0 normal, 1 warning, 2 abnormal
+    "Health/Status": (42, DT.Int32),        # 0 normal, 1 warning, 2 abnormal, 3 maintenance
 }
 DEVICE_PROPS = {  # sent in DBIRTH only
     "Properties/SampleRateHz": (20, DT.Int32),
@@ -76,7 +84,7 @@ DEVICE_PROPS = {  # sent in DBIRTH only
     "Properties/AbnormalThr": (25, DT.Float),
 }
 FEATURE_ALIAS0 = 30   # Features/<name> get aliases 30, 31, ...
-VERSION = "phase5-step3"
+VERSION = "phase6"
 
 
 def now_ms():
@@ -195,6 +203,9 @@ class Gateway:
                           "Properties/AbnormalThr": self.model.abnormal})
         for name, v in props.items():
             addm(p, name, *DEVICE_PROPS[name], v, ts)
+        maint = bool(self.devices[m].get("maint"))
+        for name, (alias, dt) in CONTROL_METRICS.items():
+            addm(p, name, alias, dt, maint if name.endswith("Maintenance") else False, ts)
         self.pub(self.t("DBIRTH", m), p)
         self.devices[m]["born"] = True
         print(f"[gw] DBIRTH {m} seq={p.seq}")
@@ -256,7 +267,7 @@ class Gateway:
 
     def dev(self, m):
         return self.devices.setdefault(m, {"born": False, "online": False, "last_seq": None,
-                                           "missed": 0, "fs": 4000, "status": None})
+                                           "missed": 0, "fs": 4000, "status": None, "maint": False})
 
     def handle_status(self, m, s):
         d = self.dev(m)
@@ -293,13 +304,15 @@ class Gateway:
                 values.update({k: None for k in HEALTH_METRICS})
             else:
                 mm = self.mmas.update((m, cond), score)
-                st = self.model.status(mm)
+                st = 3 if d["maint"] else self.model.status(mm)
                 values.update({"Health/Score": score, "Health/MMAS": mm, "Health/Status": st})
-                health = f" score={score:.4f} mmas={mm:.4f} {STATUS_TEXT[st]}"
+                health = f" score={score:.4f} mmas={mm:.4f} {STATUS_TEXT.get(st, 'maintenance')}"
                 if st != d["status"]:
                     if d["status"] is not None:
-                        print(f"[gw] *** {m} status {STATUS_TEXT[d['status']]} -> {STATUS_TEXT[st]} ***")
+                        print(f"[gw] *** {m} status {STATUS_TEXT.get(d['status'], 'maintenance')} -> "
+                              f"{STATUS_TEXT.get(st, 'maintenance')} ***")
                     d["status"] = st
+        values["Device Control/Maintenance"] = bool(d["maint"])
         values.update({"Window/Seq": int(w["seq"]), "Window/Samples": int(x.size),
                        "Window/Missed": int(d["missed"]), "Link/DelayMs": float(t_rx - w["ts"]),
                        "Machine/Condition": cond,
@@ -308,7 +321,7 @@ class Gateway:
         p = spb.getDdataPayload()
         ts = int(w["ts"])  # measurement time = when the machine took the window
         for name, v in values.items():
-            alias, dt = self.metrics[name]
+            alias, dt = self.metrics[name] if name in self.metrics else CONTROL_METRICS[name]
             if v is None:
                 spb.addNullMetric(p, None, alias, dt)
                 p.metrics[-1].timestamp = ts
@@ -323,13 +336,36 @@ class Gateway:
     def handle_command(self, parts, body):
         p = Payload.FromString(body)
         mtype = parts[2]
+        if mtype == "NCMD":
+            names = {a: n for n, (a, _) in NODE_METRICS.items()}
+            for mt in p.metrics:
+                if (mt.name or names.get(mt.alias)) == "Node Control/Rebirth" and mt.boolean_value:
+                    print("[gw] NCMD rebirth requested")
+                    self.rebirth_all()
+            return
+        m = parts[4]
+        if m not in self.devices:
+            print(f"[gw] DCMD for unknown machine {m}, ignored")
+            return
+        d = self.devices[m]
+        names = {a: n for n, (a, _) in CONTROL_METRICS.items()}
         for mt in p.metrics:
-            name = mt.name or {a: n for n, (a, _) in NODE_METRICS.items()}.get(mt.alias, "")
-            if mtype == "NCMD" and name == "Node Control/Rebirth" and mt.boolean_value:
-                print("[gw] NCMD rebirth requested")
-                self.rebirth_all()
-            elif mtype == "DCMD":
-                print(f"[gw] DCMD for {parts[4]}: {name or mt.alias} (handled in Phase 6)")
+            name = mt.name or names.get(mt.alias, "")
+            v = mt.boolean_value
+            if name == "Device Control/Reset MMAS" and v:
+                self.mmas.reset(m)
+                d["status"] = None
+                print(f"[gw] DCMD {m}: MMAS history cleared")
+            elif name == "Device Control/Rebirth" and v:
+                if self.node_born and d["online"]:
+                    self.publish_dbirth(m, d["fs"])
+                print(f"[gw] DCMD {m}: rebirth")
+            elif name == "Device Control/Maintenance":
+                d["maint"] = bool(v)
+                d["status"] = None
+                print(f"[gw] *** DCMD {m}: maintenance {'ON, alarms held' if v else 'OFF'} ***")
+            else:
+                print(f"[gw] DCMD {m}: unknown metric {name or mt.alias}, ignored")
 
     # ---------- run ----------
     def run(self):

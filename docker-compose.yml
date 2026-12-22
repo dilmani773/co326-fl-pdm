@@ -6,7 +6,7 @@
 # Ports on this laptop:
 #   1883  MQTT broker (Mosquitto). The Python scripts use localhost:1883 as before.
 #   8086  InfluxDB 2 (web UI http://localhost:8086)
-#   1880  Node-RED (editor http://localhost:1880, dashboard comes in Phase 6)
+#   1880  Node-RED (editor http://localhost:1880, twin dashboard http://localhost:1880/dashboard)
 # Inside Docker, Node-RED reaches the others as mosquitto:1883 and influxdb:8086.
 #
 # Secrets come from the .env file next to this file (not in git). See .env.example.
@@ -41,11 +41,14 @@ services:
     restart: unless-stopped
 
   nodered:
-    image: nodered/node-red:4.0
+    build: ./docker/nodered          # Node-RED 4.0 + dashboard + sparkplug-payload (see Dockerfile)
+    image: co326-nodered:phase6
     ports:
       - "1880:1880"
     environment:
       TZ: Asia/Colombo
+      MQTT_HOST: mosquitto
+      INFLUX_URL: http://influxdb:8086
       INFLUX_TOKEN: ${INFLUX_TOKEN}
     volumes:
       - ./docker/nodered:/data
