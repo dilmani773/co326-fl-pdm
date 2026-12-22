@@ -18,3 +18,4 @@ venv/
 # os / editor
 .vscode/
 Thumbs.db
+state/

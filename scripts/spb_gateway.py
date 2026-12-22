@@ -1,0 +1,290 @@
+"""
+Sparkplug B edge gateway for the CO326 FL PdM project (Phase 5, step 2).
+
+Plays the Raspberry Pi gateway as a normal Python process.
+  Machine side : subscribes to the plain MQTT topics from machine_sim.py
+                 co326/<site>/<machine>/vibration and /status
+                 (stands in for the local sensor link, e.g. ADXL355 over SPI)
+  Plant side   : publishes Sparkplug B (Eclipse Tahu) to the UNS
+                 spBv1.0/<group>/NBIRTH/<node>
+                 spBv1.0/<group>/DBIRTH/<node>/<machine>
+                 spBv1.0/<group>/DDATA/<node>/<machine>
+                 spBv1.0/<group>/DDEATH/<node>/<machine>
+                 spBv1.0/<group>/NDEATH/<node>          (MQTT Last Will)
+  Commands     : NCMD "Node Control/Rebirth" -> resend all births
+                 DCMD is logged for now (used in Phase 6)
+
+This step sends quick window stats. The 10 envelope features and the
+autoencoder score are added in the next step.
+
+  python scripts/spb_gateway.py
+  python scripts/spb_gateway.py --group co326 --node gateway1 --site plant1
+"""
+import argparse
+import base64
+import json
+import sys
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+import paho.mqtt.client as mqtt
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tahu"))
+import sparkplug_b as spb                      # noqa: E402  (Eclipse Tahu core)
+from sparkplug_b import MetricDataType as DT   # noqa: E402
+from sparkplug_b_pb2 import Payload            # noqa: E402
+
+# Metric map: name -> (alias, datatype). Aliases are announced in BIRTH,
+# then DDATA sends only the alias, which keeps messages small.
+NODE_METRICS = {
+    "Node Control/Rebirth": (1, DT.Boolean),
+    "Node Info/Machines": (2, DT.Int32),
+    "Node Info/Version": (3, DT.String),
+}
+DEVICE_METRICS = {
+    "Vibration/RMS": (10, DT.Float),
+    "Vibration/Peak": (11, DT.Float),
+    "Vibration/Crest": (12, DT.Float),
+    "Vibration/Kurtosis": (13, DT.Float),
+    "Window/Seq": (14, DT.Int64),
+    "Window/Samples": (15, DT.Int32),
+    "Window/Missed": (16, DT.Int32),
+    "Link/DelayMs": (17, DT.Float),
+}
+DEVICE_PROPS = {  # sent in DBIRTH only
+    "Properties/SampleRateHz": (20, DT.Int32),
+    "Properties/Unit": (21, DT.String),
+    "Properties/Sensor": (22, DT.String),
+}
+VERSION = "phase5-step2"
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def window_stats(x):
+    x = x.astype(np.float64)
+    xc = x - x.mean()
+    rms = float(np.sqrt(np.mean(x ** 2)))
+    peak = float(np.max(np.abs(x)))
+    m2 = float(np.mean(xc ** 2))
+    kurt = float(np.mean(xc ** 4) / m2 ** 2) if m2 > 0 else 0.0
+    return {"Vibration/RMS": rms, "Vibration/Peak": peak,
+            "Vibration/Crest": peak / rms if rms > 0 else 0.0, "Vibration/Kurtosis": kurt}
+
+
+class Gateway:
+    def __init__(self, args):
+        self.a = args
+        self.base = f"spBv1.0/{args.group}"
+        self.lock = threading.Lock()
+        self.node_born = False
+        self.devices = {}   # machine -> {"born": bool, "last_seq": int, "missed": int, "fs": int}
+        self.bd_seq = 0
+        # bdSeq must change from one session to the next, also across restarts,
+        # so keep the next value in a small state file.
+        self.state_file = Path(__file__).resolve().parents[1] / "state" / f"bdseq_{args.group}_{args.node}.txt"
+        try:
+            spb.bdSeq = int(self.state_file.read_text()) % 256
+        except (OSError, ValueError):
+            spb.bdSeq = 0
+        self.stats = {"ddata": 0, "bytes": 0}
+        self.stopping = False
+
+        self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
+                             client_id=f"spb-{args.group}-{args.node}")
+        self.c.on_connect = self.on_connect
+        self.c.on_disconnect = self.on_disconnect
+        self.c.on_message = self.on_message
+        self.c.reconnect_delay_set(min_delay=1, max_delay=10)
+        self.arm_death()
+
+    # ---------- topics ----------
+    def t(self, mtype, device=None):
+        return f"{self.base}/{mtype}/{self.a.node}" + (f"/{device}" if device else "")
+
+    # ---------- NDEATH (Will) and NBIRTH share one bdSeq ----------
+    def arm_death(self):
+        self.bd_seq = spb.getBdSeqNum()            # Tahu counter, 0..255
+        self.state_file.parent.mkdir(exist_ok=True)
+        self.state_file.write_text(str(spb.bdSeq))
+        death = Payload()
+        addm(death, "bdSeq", None, DT.Int64, self.bd_seq, now_ms())
+        self.c.will_set(self.t("NDEATH"), death.SerializeToString(), qos=1, retain=False)
+
+    def publish_nbirth(self):
+        ts = now_ms()
+        p = spb.getNodeBirthPayload()             # resets seq to 0
+        p.ClearField("metrics")
+        addm(p, "bdSeq", None, DT.Int64, self.bd_seq, ts)
+        addm(p, "Node Control/Rebirth", *NODE_METRICS["Node Control/Rebirth"], False, ts)
+        addm(p, "Node Info/Machines", *NODE_METRICS["Node Info/Machines"],
+             sum(d["born"] or d["online"] for d in self.devices.values()), ts)
+        addm(p, "Node Info/Version", *NODE_METRICS["Node Info/Version"], VERSION, ts)
+        self.pub(self.t("NBIRTH"), p)
+        self.node_born = True
+        print(f"[gw] NBIRTH bdSeq={self.bd_seq} seq={p.seq}")
+
+    def publish_dbirth(self, m, fs=4000):
+        ts = now_ms()
+        p = spb.getDeviceBirthPayload()
+        for name, (alias, dt) in DEVICE_METRICS.items():
+            spb.addNullMetric(p, name, alias, dt)
+            p.metrics[-1].timestamp = ts
+        addm(p, "Properties/SampleRateHz", *DEVICE_PROPS["Properties/SampleRateHz"], int(fs), ts)
+        addm(p, "Properties/Unit", *DEVICE_PROPS["Properties/Unit"], "g", ts)
+        addm(p, "Properties/Sensor", *DEVICE_PROPS["Properties/Sensor"], "ADXL355 (simulated)", ts)
+        self.pub(self.t("DBIRTH", m), p)
+        self.devices[m]["born"] = True
+        print(f"[gw] DBIRTH {m} seq={p.seq}")
+
+    def publish_ddeath(self, m):
+        p = spb.getDdataPayload()
+        self.pub(self.t("DDEATH", m), p)
+        self.devices[m]["born"] = False
+        print(f"[gw] DDEATH {m} seq={p.seq}")
+
+    def rebirth_all(self):
+        self.publish_nbirth()
+        for m, d in self.devices.items():
+            d["born"] = False
+            if d["online"]:
+                self.publish_dbirth(m, d["fs"])
+
+    def pub(self, topic, payload, qos=0):
+        body = payload.SerializeToString()
+        self.c.publish(topic, body, qos=qos, retain=False)
+        return len(body)
+
+    # ---------- MQTT callbacks ----------
+    def on_connect(self, c, userdata, flags, rc, props):
+        if rc.is_failure:
+            print(f"[gw] connect refused: {rc}")
+            return
+        print(f"[gw] connected to {self.a.host}:{self.a.port} as edge node {self.a.group}/{self.a.node}")
+        c.subscribe([(self.t("NCMD"), 1), (f"{self.base}/DCMD/{self.a.node}/+", 1),
+                     (f"co326/{self.a.site}/+/vibration", 0), (f"co326/{self.a.site}/+/status", 1)])
+        with self.lock:
+            self.rebirth_all()
+
+    def on_disconnect(self, c, userdata, flags, rc, props):
+        print(f"[gw] disconnected: {rc}")
+        with self.lock:
+            self.node_born = False
+            for d in self.devices.values():
+                d["born"] = False
+            if not self.stopping:
+                self.arm_death()   # new session gets a new bdSeq (used by the auto reconnect)
+
+    def on_message(self, c, userdata, msg):
+        parts = msg.topic.split("/")
+        with self.lock:
+            try:
+                if parts[0] == "spBv1.0":
+                    self.handle_command(parts, msg.payload)
+                elif parts[-1] == "status":
+                    self.handle_status(parts[2], json.loads(msg.payload))
+                elif parts[-1] == "vibration":
+                    self.handle_window(parts[2], json.loads(msg.payload))
+            except Exception as e:  # keep the gateway alive on a bad message
+                print(f"[gw] error on {msg.topic}: {e!r}")
+
+    def dev(self, m):
+        return self.devices.setdefault(m, {"born": False, "online": False,
+                                           "last_seq": None, "missed": 0, "fs": 4000})
+
+    def handle_status(self, m, s):
+        d = self.dev(m)
+        d["online"] = s.get("state") == "online"
+        if not d["online"] and d["born"] and self.node_born:
+            self.publish_ddeath(m)
+
+    def handle_window(self, m, w):
+        t_rx = now_ms()
+        d = self.dev(m)
+        d["online"], d["fs"] = True, w.get("fs", 4000)
+        if not self.node_born:
+            return
+        if not d["born"]:
+            self.publish_dbirth(m, d["fs"])
+
+        x = np.frombuffer(base64.b64decode(w["data"]), dtype="<f4")
+        if d["last_seq"] is not None and w["seq"] > d["last_seq"] + 1:
+            d["missed"] += w["seq"] - d["last_seq"] - 1
+        d["last_seq"] = w["seq"]
+
+        values = window_stats(x)
+        values.update({"Window/Seq": int(w["seq"]), "Window/Samples": int(x.size),
+                       "Window/Missed": int(d["missed"]), "Link/DelayMs": float(t_rx - w["ts"])})
+
+        p = spb.getDdataPayload()
+        ts = int(w["ts"])  # measurement time = when the machine took the window
+        for name, v in values.items():
+            alias, dt = DEVICE_METRICS[name]
+            addm(p, None, alias, dt, v, ts)   # alias only, no name
+        n = self.pub(self.t("DDATA", m), p)
+        self.stats["ddata"] += 1
+        self.stats["bytes"] += n
+        print(f"[gw] DDATA {m} seq={p.seq} win={w['seq']} rms={values['Vibration/RMS']:.4f} "
+              f"kurt={values['Vibration/Kurtosis']:.2f} {n} B (raw in: {len(x) * 4 / 1024:.1f} KB)")
+
+    def handle_command(self, parts, body):
+        p = Payload.FromString(body)
+        mtype = parts[2]
+        for mt in p.metrics:
+            name = mt.name or {a: n for n, (a, _) in NODE_METRICS.items()}.get(mt.alias, "")
+            if mtype == "NCMD" and name == "Node Control/Rebirth" and mt.boolean_value:
+                print("[gw] NCMD rebirth requested")
+                self.rebirth_all()
+            elif mtype == "DCMD":
+                print(f"[gw] DCMD for {parts[4]}: {name or mt.alias} (handled in Phase 6)")
+
+    # ---------- run ----------
+    def run(self):
+        try:
+            self.c.connect(self.a.host, self.a.port, keepalive=self.a.keepalive)
+        except OSError as e:
+            raise SystemExit(f"[gw] cannot reach broker at {self.a.host}:{self.a.port} ({e}). Is Mosquitto running?")
+        try:
+            self.c.loop_forever(retry_first_connection=False)
+        except KeyboardInterrupt:
+            print("\n[gw] stopping")
+            self.stopping = True
+        finally:
+            with self.lock:
+                # Clean stop: send NDEATH ourselves, with the same bdSeq as the NBIRTH.
+                p = Payload()
+                addm(p, "bdSeq", None, DT.Int64, self.bd_seq, now_ms())
+                info = self.c.publish(self.t("NDEATH"), p.SerializeToString(), qos=1)
+            try:
+                self.c.loop_start()
+                info.wait_for_publish(timeout=2)
+            except Exception:
+                pass
+            self.c.disconnect()
+            self.c.loop_stop()
+            if self.stats["ddata"]:
+                print(f"[gw] sent {self.stats['ddata']} DDATA, mean {self.stats['bytes'] / self.stats['ddata']:.0f} B each")
+
+
+def addm(container, name, alias, dt, value, ts):
+    """Tahu addMetric with an explicit timestamp (its default is fixed at import time)."""
+    return spb.addMetric(container, name, alias, dt, value, ts)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="CO326 Sparkplug B edge gateway")
+    ap.add_argument("--host", default="localhost")
+    ap.add_argument("--port", type=int, default=1883)
+    ap.add_argument("--group", default="co326")
+    ap.add_argument("--node", default="gateway1")
+    ap.add_argument("--site", default="plant1", help="site of the machine topics co326/<site>/...")
+    ap.add_argument("--keepalive", type=int, default=10)
+    Gateway(ap.parse_args()).run()
+
+
+if __name__ == "__main__":
+    main()
