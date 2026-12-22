@@ -151,12 +151,28 @@ def normalized(edge, df):
     return V
 
 
-def metrics(fdf, scores, edge):
+def int8_levels(fdf, scores, edge):
+    """Alarm levels as the sites would report them with the int8 model itself:
+    each train site and the val site sends its max MMAS, then the model's rule (trim = second largest)."""
+    g = fdf.copy()
+    g["score"] = scores
+    g = add_mmas(g)
+    reports = sorted(g[g.split.isin(["train", "val"])].groupby("bearing")["mmas"].max(), reverse=True)
+    rule = edge.meta.get("fl", {}).get("alarm_rule", "max")
+    warning = float(reports[1] if rule == "trim" and len(reports) > 1 else reports[0])
+    return warning, 1.5 * warning
+
+
+def metrics(fdf, scores, edge, levels=None):
     g = fdf.copy()
     g["score"] = scores
     g = add_mmas(g)
     te = g[g.split == "test"].copy()
-    te["status"] = [edge.status(m) for m in te.mmas]
+    if levels:
+        w, ab = levels
+        te["status"] = np.select([te.mmas >= ab, te.mmas >= w], [2, 1], default=0)
+    else:
+        te["status"] = [edge.status(m) for m in te.mmas]
     y, pred = te.label.to_numpy(), (te.status >= 1).astype(int).to_numpy()
     return te, {"auc_mmas": roc_auc_score(y, te.mmas), "bal_acc": balanced_accuracy_score(y, pred),
                 "healthy_recall": float((pred[y == 0] == 0).mean()),
@@ -178,16 +194,21 @@ def evaluate(path, df):
     t_q = (time.perf_counter() - t) / len(V) * 1e6
 
     te_f, m_f = metrics(fdf, s_f, edge)
-    te_q, m_q = metrics(fdf, s_q, edge)
+    te_q, m_q = metrics(fdf, s_q, edge)                       # int8 with the float32 alarm levels
+    lv = int8_levels(fdf, s_q, edge)
+    te_r, m_r = metrics(fdf, s_q, edge, lv)                   # int8 with its own alarm levels
     row = {"model": edge.name, "fold": fold,
            "float32_bytes": sum(W.size + b.size for W, b, _ in edge.layers) * 4,
            "int8_bytes": q.size_bytes(), "macs": q.macs(),
            "score_rel_err_median": float(np.median(np.abs(s_q - s_f) / (s_f + 1e-9))),
            "score_corr": float(np.corrcoef(s_f, s_q)[0, 1]),
            "status_agreement": float((te_f.status.to_numpy() == te_q.status.to_numpy()).mean()),
+           "status_agreement_own_levels": float((te_f.status.to_numpy() == te_r.status.to_numpy()).mean()),
+           "warning_float32": edge.warning, "warning_int8_own": lv[0],
            "us_per_window_float_numpy": round(t_f, 3), "us_per_window_int8_numpy": round(t_q, 3)}
     row.update({f"{k}_float32": v for k, v in m_f.items()})
     row.update({f"{k}_int8": v for k, v in m_q.items()})
+    row.update({f"{k}_int8own": v for k, v in m_r.items()})
     return row, q, V, s_q
 
 
@@ -244,7 +265,9 @@ def main():
         row, q, V, s_q = evaluate(p, df)
         rows.append(row)
         print(f"{row['model']:40s} AUC {row['auc_mmas_float32']:.3f} -> {row['auc_mmas_int8']:.3f}  "
-              f"status agreement {row['status_agreement']:.3f}  score corr {row['score_corr']:.4f}")
+              f"healthy rec {row['healthy_recall_float32']:.3f} -> {row['healthy_recall_int8']:.3f} "
+              f"(own levels {row['healthy_recall_int8own']:.3f})  agreement {row['status_agreement']:.3f} "
+              f"(own {row['status_agreement_own_levels']:.3f})")
         if a.emit_c and Path(p).resolve() == Path(a.emit_c).resolve():
             emit_c(q, V, s_q, row["model"])
     if a.emit_c and Path(a.emit_c).resolve() not in [Path(p).resolve() for p in paths]:
@@ -257,11 +280,14 @@ def main():
     print(f"\n=== float32 vs int8 over {len(r)} models (mean +/- std) ===")
     print(f"size            {r.float32_bytes.iloc[0]} B float32 -> {r.int8_bytes.iloc[0]} B int8 "
           f"({r.float32_bytes.iloc[0] / r.int8_bytes.iloc[0]:.1f}x smaller), {r.macs.iloc[0]} MACs per window")
+    print(f"{'':15s} {'float32':>8s} {'int8, float levels':>19s} {'int8, own levels':>17s}")
     for k in ("auc_mmas", "bal_acc", "healthy_recall", "damaged_recall"):
-        d = r[f"{k}_int8"] - r[f"{k}_float32"]
-        print(f"{k:15s} float32 {r[f'{k}_float32'].mean():.3f}  int8 {r[f'{k}_int8'].mean():.3f}  "
-              f"diff {d.mean():+.4f} (max abs {d.abs().max():.4f})")
-    print(f"status agreement {r.status_agreement.mean():.4f} (min {r.status_agreement.min():.4f})")
+        d1 = r[f"{k}_int8"] - r[f"{k}_float32"]
+        d2 = r[f"{k}_int8own"] - r[f"{k}_float32"]
+        print(f"{k:15s} {r[f'{k}_float32'].mean():8.3f} {r[f'{k}_int8'].mean():9.3f} ({d1.mean():+.3f}) "
+              f"{r[f'{k}_int8own'].mean():9.3f} ({d2.mean():+.3f})   max abs diff {d1.abs().max():.3f} / {d2.abs().max():.3f}")
+    print(f"status agreement  float levels {r.status_agreement.mean():.4f} (min {r.status_agreement.min():.4f}), "
+          f"own levels {r.status_agreement_own_levels.mean():.4f} (min {r.status_agreement_own_levels.min():.4f})")
     print(f"score corr       {r.score_corr.mean():.5f}, median relative score error {r.score_rel_err_median.mean():.4f}")
     print(f"\nResults: {OUT}")
 
