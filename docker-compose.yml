@@ -1,0 +1,59 @@
+# CO326 FL PdM project: plant services in Docker.
+#   docker compose up -d      start (first time downloads the images, about 500 MB)
+#   docker compose ps         status
+#   docker compose down       stop (data in InfluxDB is kept in the influx-data volume)
+#
+# Ports on this laptop:
+#   1883  MQTT broker (Mosquitto). The Python scripts use localhost:1883 as before.
+#   8086  InfluxDB 2 (web UI http://localhost:8086)
+#   1880  Node-RED (editor http://localhost:1880, dashboard comes in Phase 6)
+# Inside Docker, Node-RED reaches the others as mosquitto:1883 and influxdb:8086.
+#
+# Secrets come from the .env file next to this file (not in git). See .env.example.
+# Phase 7 adds TLS, client certificates and ACL to the broker.
+
+name: co326
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+    restart: unless-stopped
+
+  influxdb:
+    image: influxdb:2.7
+    ports:
+      - "8086:8086"
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUX_USER}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_PASSWORD}
+      DOCKER_INFLUXDB_INIT_ORG: co326
+      DOCKER_INFLUXDB_INIT_BUCKET: pdm
+      DOCKER_INFLUXDB_INIT_RETENTION: 30d
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN}
+    volumes:
+      - influx-data:/var/lib/influxdb2
+    restart: unless-stopped
+
+  nodered:
+    image: nodered/node-red:4.0
+    ports:
+      - "1880:1880"
+    environment:
+      TZ: Asia/Colombo
+      INFLUX_TOKEN: ${INFLUX_TOKEN}
+    volumes:
+      - ./docker/nodered:/data
+    depends_on:
+      - mosquitto
+      - influxdb
+    restart: unless-stopped
+
+volumes:
+  mosquitto-data:
+  influx-data:
