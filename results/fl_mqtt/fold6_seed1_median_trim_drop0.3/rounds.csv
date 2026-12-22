@@ -1,0 +1,11 @@
+round,updates,sites,seconds,bytes_down,bytes_up
+1,4,site1 site2 site3 site4,0.13,33068,32940
+2,3,site2 site3 site4,5.01,33068,24705
+3,3,site1 site3 site4,5.01,33068,24705
+4,3,site1 site3 site4,5.0,33068,24704
+5,3,site2 site3 site4,5.02,33068,24705
+6,2,site1 site2,5.02,33068,16470
+7,4,site1 site2 site3 site4,0.06,33068,32938
+8,4,site1 site2 site3 site4,0.1,33068,32938
+9,3,site1 site2 site3,5.01,33068,24705
+10,2,site1 site4,5.02,33072,16471

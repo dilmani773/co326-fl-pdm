@@ -1,0 +1,13 @@
+[site3] online: role train, bearing K003, 320 rows
+[site3] round 1: trained 10 epochs on 320 rows in 0.09 s
+[site3] round 2: trained 10 epochs on 320 rows in 0.06 s
+[site3] round 3: trained 10 epochs on 320 rows in 0.10 s
+[site3] round 4: trained 10 epochs on 320 rows in 0.09 s
+[site3] round 5: trained 10 epochs on 320 rows in 0.12 s
+[site3] round 6: dropped (simulated)
+[site3] round 7: trained 10 epochs on 320 rows in 0.08 s
+[site3] round 8: trained 10 epochs on 320 rows in 0.11 s
+[site3] round 9: trained 10 epochs on 320 rows in 0.09 s
+[site3] round 10: dropped (simulated)
+[site3] threshold report: max MMAS 1.3529
+[site3] server says done
