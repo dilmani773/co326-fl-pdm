@@ -1,5 +1,5 @@
 """
-Builds docker/nodered/flows.json (Phase 6 digital twin).
+Builds docker/nodered/flows.json (Phase 6 digital twin, Level 3: engines with RUL, learned levels).
 Run from the repo root:  python tools/make_nodered_flows.py
 You can also edit the flow in the Node-RED editor; then this file is only the starting point.
 """
@@ -68,11 +68,12 @@ return [msg, rebirth];
 """
 
 TWIN = r"""// Digital twin state: one record per machine, kept in flow context 'twin'.
-// Outputs: 1 InfluxDB lines, 2 machine table, 3 chart points, 4 events, 5 machine list
+// Outputs: 1 InfluxDB lines, 2 machine table, 3 MMAS chart points, 4 events, 5 machine list, 6 RUL chart points
+// Two kinds of device: bearings (MMAS from the autoencoder) and engines (RUL, Level 3).
 const STATUS = { 0: 'NORMAL', 1: 'WARNING', 2: 'ABNORMAL', 3: 'MAINTENANCE' };
 const twin = flow.get('twin') || {};
 const events = flow.get('events') || [];
-const d = msg.payload, M = d.metrics, out = [null, null, null, null, null];
+const d = msg.payload, M = d.metrics, out = [null, null, null, null, null, null];
 const time = t => new Date(t).toLocaleTimeString('en-GB');
 function event(machine, text) {
     events.unshift({ Time: time(Date.now()), Machine: machine || d.edge, Event: text });
@@ -96,7 +97,9 @@ if (d.type === 'NBIRTH') {
         r.warning = M['Properties/WarningThr'];
         r.abnormal = M['Properties/AbnormalThr'];
         r.maintenance = !!M['Device Control/Maintenance'];
-        event(d.device, `online, model ${r.model || 'none'}`);
+        r.kind = M['Properties/Kind'] || 'bearing';
+        r.globalWarning = r.warning;
+        event(d.device, `online (${r.kind}), model ${r.model || 'none'}`);
     } else if (d.type === 'DDEATH') {
         r.online = false;
         event(d.device, 'offline');
@@ -106,7 +109,18 @@ if (d.type === 'NBIRTH') {
         r.score = M['Health/Score'];
         r.mmas = M['Health/MMAS'];
         r.rms = M['Vibration/RMS'];
-        r.condition = M['Machine/Condition'];
+        r.condition = M['Machine/Condition'] || (M['Engine/Condition'] !== undefined ? 'cond ' + M['Engine/Condition'] : r.condition);
+        r.rul = M['Health/RUL'];
+        r.trueRul = M['Sim/TrueRUL'];
+        r.cycle = M['Engine/Cycle'];
+        if (M['Health/WarningLevel'] !== undefined && M['Health/WarningLevel'] !== null) {
+            const own = Math.abs(M['Health/WarningLevel'] - r.globalWarning) > 1e-9;
+            if (own && !r.ownLevel) event(d.device, `uses its own learned warning level ${M['Health/WarningLevel'].toFixed(3)}`);
+            r.ownLevel = own;
+            r.warning = M['Health/WarningLevel'];
+        }
+        if (M['Health/Learning'] && !r.learning) event(d.device, 'learning its healthy level');
+        r.learning = !!M['Health/Learning'];
         r.maintenance = !!M['Device Control/Maintenance'];
         const st = M['Health/Status'];
         if (d.historical) r.backfilled = (r.backfilled || 0) + 1;
@@ -120,7 +134,7 @@ if (d.type === 'NBIRTH') {
             if (v === null || v === undefined || typeof v === 'string') continue;
             const f = k.toLowerCase().replace(/[^a-z0-9]+/g, '_');
             fields.push(typeof v === 'boolean' ? `${f}=${v}` :
-                        (k === 'Health/Status' || k.startsWith('Window/')) ? `${f}=${Math.round(v)}i` : `${f}=${v}`);
+                        (k === 'Health/Status' || k.startsWith('Window/') || k.startsWith('Engine/')) ? `${f}=${Math.round(v)}i` : `${f}=${v}`);
         }
         if (fields.length) {
             out[0] = out[0] || [];
@@ -134,6 +148,13 @@ if (d.type === 'NBIRTH') {
             out[2] = [{ topic: 'warning level', payload: 1.0 }, { topic: 'abnormal level', payload: 1.5 },
                       { topic: d.device, payload: Math.round(ratio * 1000) / 1000 }];
         }
+        // RUL chart (engines): predicted and true RUL, with the alarm levels from DBIRTH
+        if (r.rul !== undefined && r.rul !== null && !d.historical) {
+            out[5] = [{ topic: `warning (${r.warning})`, payload: r.warning },
+                      { topic: `abnormal (${r.abnormal})`, payload: r.abnormal },
+                      { topic: d.device + ' predicted', payload: Math.round(r.rul * 10) / 10 }];
+            if (r.trueRul !== undefined && r.trueRul !== null) out[5].push({ topic: d.device + ' true', payload: r.trueRul });
+        }
     }
     flow.set('twin', twin);
 }
@@ -141,10 +162,13 @@ flow.set('events', events);
 
 out[1] = { payload: Object.values(twin).sort((a, b) => a.machine.localeCompare(b.machine)).map(r => ({
     Machine: r.machine,
+    Kind: r.kind || '-',
     Online: r.online ? 'yes' : 'NO',
-    Status: r.maintenance ? 'MAINTENANCE' : (STATUS[r.status] || '-'),
+    Status: r.maintenance ? 'MAINTENANCE' : (STATUS[r.status] || '-') + (r.learning ? ' (learning)' : ''),
     MMAS: r.mmas !== undefined && r.mmas !== null ? r.mmas.toFixed(3) : '-',
-    'Warning level': r.warning ? r.warning.toFixed(3) : '-',
+    'Warning level': r.kind === 'engine' ? `RUL <= ${r.warning}` :
+                     r.warning ? r.warning.toFixed(3) + (r.ownLevel ? ' (own)' : '') : '-',
+    'RUL (cycles)': r.rul !== undefined && r.rul !== null ? r.rul.toFixed(0) + (r.trueRul !== undefined && r.trueRul !== null ? ` (true ${r.trueRul})` : '') : '-',
     'RMS (g)': r.rms !== undefined && r.rms !== null ? r.rms.toFixed(4) : '-',
     Condition: r.condition || '-',
     Model: r.model || '-',
@@ -191,7 +215,9 @@ const cmds = {
     reset:     { name: 'Device Control/Reset MMAS', value: true,  text: 'reset MMAS' },
     rebirth:   { name: 'Device Control/Rebirth',    value: true,  text: 'rebirth' },
     maint_on:  { name: 'Device Control/Maintenance', value: true,  text: 'maintenance ON' },
-    maint_off: { name: 'Device Control/Maintenance', value: false, text: 'maintenance OFF' }
+    maint_off: { name: 'Device Control/Maintenance', value: false, text: 'maintenance OFF' },
+    learn:     { name: 'Device Control/Learn Baseline', value: true, text: 'learn baseline' },
+    clear:     { name: 'Device Control/Clear Baseline', value: true, text: 'clear baseline' }
 };
 const c = cmds[msg.payload];
 if (!c) { node.warn('Unknown command ' + msg.payload); return [null, null]; }
@@ -244,7 +270,8 @@ def group(gid, name, width, order):
 G_MACH = group("co326_g_machines", "Machines (digital twin). Click a row to select it for commands.", 12, 1)
 G_TREND = group("co326_g_trend", "Health trend: MMAS divided by warning level", 8, 2)
 G_CMD = group("co326_g_cmd", "Commands (Sparkplug DCMD)", 4, 3)
-G_EVT = group("co326_g_events", "Events", 12, 4)
+G_RUL = group("co326_g_rul", "Engines: remaining useful life (cycles)", 8, 4)
+G_EVT = group("co326_g_events", "Events", 12, 5)
 
 # ---------------- flow ----------------
 add({"id": TAB, "type": "tab", "label": "CO326 twin", "disabled": False,
@@ -281,8 +308,8 @@ add({"id": "co326_mqtt_in", "type": "mqtt in", "z": TAB, "name": "spBv1.0/co326/
      "qos": "1", "datatype": "buffer", "broker": BROKER, "nl": False, "rap": True, "rh": 0, "inputs": 0,
      "x": 140, "y": 120, "wires": [["co326_fn_decode"]]})
 fn("co326_fn_decode", "Sparkplug decode", DECODE, 2, 360, 120, [["co326_fn_twin"], ["co326_mqtt_out"]])
-fn("co326_fn_twin", "Twin state", TWIN, 5, 580, 160,
-   [["co326_fn_influx"], ["co326_tbl_machines"], ["co326_chart"], ["co326_tbl_events"], []])
+fn("co326_fn_twin", "Twin state", TWIN, 6, 580, 160,
+   [["co326_fn_influx"], ["co326_tbl_machines"], ["co326_chart"], ["co326_tbl_events"], [], ["co326_chart_rul"]])
 fn("co326_fn_influx", "InfluxDB write", INFLUX, 1, 820, 80, [["co326_http"]])
 add({"id": "co326_http", "type": "http request", "z": TAB, "name": "POST /api/v2/write", "method": "use",
      "ret": "txt", "paytoqs": "ignore", "url": "", "tls": "", "persist": True, "proxy": "",
@@ -301,6 +328,17 @@ add({"id": "co326_chart", "type": "ui-chart", "z": TAB, "group": G_TREND, "name"
                                          "#17becf", "#7f7f7f", "#bcbd22"],
      "textColor": ["#666666"], "textColorDefault": True, "gridColor": ["#e5e5e5"], "gridColorDefault": True,
      "width": 8, "height": 6, "className": "", "interpolation": "linear", "x": 830, "y": 180, "wires": [[]]})
+add({"id": "co326_chart_rul", "type": "ui-chart", "z": TAB, "group": G_RUL, "name": "RUL",
+     "label": "Predicted and true RUL (cycles); alarm when the prediction goes below a level", "order": 1,
+     "chartType": "line", "category": "topic", "categoryType": "msg", "xAxisLabel": "", "xAxisProperty": "",
+     "xAxisPropertyType": "timestamp", "xAxisType": "time", "xAxisFormat": "", "xAxisFormatType": "auto",
+     "xmin": "", "xmax": "", "yAxisLabel": "", "yAxisProperty": "payload", "yAxisPropertyType": "msg",
+     "ymin": "0", "ymax": "150", "bins": 10, "action": "append", "stackSeries": False, "pointShape": "false",
+     "pointRadius": 1, "showLegend": True, "removeOlder": "10", "removeOlderUnit": "60",
+     "removeOlderPoints": "", "colors": ["#e6a23c", "#c0392b", "#1f77b4", "#7f7f7f", "#6a3d9a", "#bcbd22",
+                                         "#2ca02c", "#8c564b", "#17becf"],
+     "textColor": ["#666666"], "textColorDefault": True, "gridColor": ["#e5e5e5"], "gridColorDefault": True,
+     "width": 8, "height": 6, "className": "", "interpolation": "linear", "x": 830, "y": 260, "wires": [[]]})
 table("co326_tbl_events", "events", G_EVT, 1, 820, 220, 0)
 fn("co326_fn_select", "remember machine", SELECT, 1, 1080, 140, [["co326_txt_selected"]])
 add({"id": "co326_txt_selected", "type": "ui-text", "z": TAB, "group": G_CMD, "order": 1, "width": 0, "height": 0,
@@ -311,6 +349,8 @@ button("co326_btn_reset", "Reset MMAS", "reset", 2, 140, 340)
 button("co326_btn_rebirth", "Rebirth device", "rebirth", 3, 140, 380)
 button("co326_btn_mon", "Maintenance ON", "maint_on", 4, 140, 420)
 button("co326_btn_moff", "Maintenance OFF", "maint_off", 5, 140, 460)
+button("co326_btn_learn", "Learn baseline", "learn", 6, 140, 500)
+button("co326_btn_clear", "Clear baseline", "clear", 7, 140, 540)
 fn("co326_fn_dcmd", "build DCMD", DCMD, 2, 380, 400, [["co326_mqtt_out"], ["co326_tbl_events"]])
 add({"id": "co326_mqtt_out", "type": "mqtt out", "z": TAB, "name": "NCMD / DCMD", "topic": "", "qos": "1",
      "retain": "false", "respTopic": "", "contentType": "", "userProps": "", "correl": "", "expiry": "",

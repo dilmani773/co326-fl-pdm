@@ -81,11 +81,13 @@ ACL_TEXT = """# Mosquitto ACL for the CO326 plant (made by scripts/make_certs.py
 # Simulated machines (sensors): only their own raw data and status
 user machines
 topic write co326/+/+/vibration
+topic write co326/+/+/cycle
 topic write co326/+/+/status
 
 # Edge gateway (Sparkplug B edge node gateway1)
 user gateway1
 topic read co326/+/+/vibration
+topic read co326/+/+/cycle
 topic read co326/+/+/status
 topic write spBv1.0/co326/NBIRTH/gateway1
 topic write spBv1.0/co326/NDEATH/gateway1
@@ -106,6 +108,7 @@ topic write spBv1.0/co326/DCMD/+/+
 user monitor
 topic read spBv1.0/co326/#
 topic read co326/+/+/vibration
+topic read co326/+/+/cycle
 topic read co326/+/+/status
 topic write spBv1.0/co326/NCMD/+
 
