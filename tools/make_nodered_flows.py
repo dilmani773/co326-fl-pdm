@@ -124,8 +124,9 @@ if (d.type === 'NBIRTH') {
         // chart: MMAS divided by the warning level, so 1.0 = warning and 1.5 = abnormal for every model
         if (r.mmas !== undefined && r.mmas !== null && r.warning) {
             const ratio = Math.min(r.mmas / r.warning, 5);
-            out[2] = [{ topic: d.device, payload: Math.round(ratio * 1000) / 1000 },
-                      { topic: 'warning level', payload: 1.0 }, { topic: 'abnormal level', payload: 1.5 }];
+            // level lines first, so they always get the first two chart colours (orange, red)
+            out[2] = [{ topic: 'warning level', payload: 1.0 }, { topic: 'abnormal level', payload: 1.5 },
+                      { topic: d.device, payload: Math.round(ratio * 1000) / 1000 }];
         }
     }
     flow.set('twin', twin);
@@ -285,8 +286,8 @@ add({"id": "co326_chart", "type": "ui-chart", "z": TAB, "group": G_TREND, "name"
      "xmin": "", "xmax": "", "yAxisLabel": "", "yAxisProperty": "payload", "yAxisPropertyType": "msg",
      "ymin": "0", "ymax": "5", "bins": 10, "action": "append", "stackSeries": False, "pointShape": "false",
      "pointRadius": 2, "showLegend": True, "removeOlder": "10", "removeOlderUnit": "60",
-     "removeOlderPoints": "", "colors": ["#1f77b4", "#ff7f0e", "#2ca02c", "#9467bd", "#8c564b", "#e377c2",
-                                         "#7f7f7f", "#bcbd22", "#17becf"],
+     "removeOlderPoints": "", "colors": ["#e6a23c", "#c0392b", "#1f77b4", "#6a3d9a", "#2ca02c", "#8c564b",
+                                         "#17becf", "#7f7f7f", "#bcbd22"],
      "textColor": ["#666666"], "textColorDefault": True, "gridColor": ["#e5e5e5"], "gridColorDefault": True,
      "width": 8, "height": 6, "className": "", "interpolation": "linear", "x": 830, "y": 180, "wires": [[]]})
 table("co326_tbl_events", "events", G_EVT, 1, 820, 220, 0)
