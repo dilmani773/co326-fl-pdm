@@ -132,7 +132,10 @@ def main():
                     help="Paderborn operating condition (speed N15 = 1500 rpm, N09 = 900 rpm)")
     ap.add_argument("--rate", type=float, default=1.0, help="windows per second")
     ap.add_argument("--count", type=int, default=0, help="stop after N windows (0 = run until Ctrl+C)")
-    ap.add_argument("--qos", type=int, choices=[0, 1], default=0)
+    ap.add_argument("--qos", type=int, choices=[0, 1], default=0, help="used only with --buffer 0")
+    ap.add_argument("--buffer", type=int, default=600,
+                    help="store and forward: keep up to N windows in memory while the broker is not "
+                         "reachable and send them later (QoS 1). 0 = off: drop windows while offline")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
@@ -166,7 +169,9 @@ def main():
 
     client.on_connect = on_connect
     client.on_disconnect = on_disconnect
-    client.reconnect_delay_set(min_delay=1, max_delay=10)
+    client.reconnect_delay_set(min_delay=1, max_delay=2)
+    if args.buffer > 0:
+        client.max_queued_messages_set(args.buffer)   # oldest data is kept; new data is refused when full
 
     port = mqtt_security.setup(client, "machines", args.port)
     try:
@@ -199,13 +204,20 @@ def main():
                 "sim_truth": truth,  # ground truth for testing only, the gateway must not use it
             }
             body = json.dumps(payload)
-            if connected.is_set():
+            s = payload["stats"]
+            if args.buffer > 0:
+                # QoS 1: paho keeps the message until the broker confirms it, also across reconnects
+                info = client.publish(t_vib, body, qos=1)
+                state = "sent" if connected.is_set() else "buffered (broker not reachable)"
+                if info.rc == mqtt.MQTT_ERR_QUEUE_SIZE:
+                    state = "LOST, buffer full"
+                print(f"[sim] {t_vib} seq={k} rms={s['rms']:.4f} kurt={s['kurtosis']:.2f} {state}")
+            elif connected.is_set():
                 client.publish(t_vib, body, qos=args.qos)
-                s = payload["stats"]
                 print(f"[sim] {t_vib} seq={k} rms={s['rms']:.4f} kurt={s['kurtosis']:.2f} "
                       f"sev={truth.get('severity', '-')} {len(body) / 1024:.1f} KB")
             else:
-                print(f"[sim] seq={k} dropped, broker not connected")
+                print(f"[sim] seq={k} LOST, broker not connected (no buffer)")
             k += 1
             next_t += period
             time.sleep(max(0.0, next_t - time.monotonic()))

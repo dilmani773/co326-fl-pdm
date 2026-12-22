@@ -132,12 +132,14 @@ class Gateway:
                 print(f"[gw] no model at {args.model}, sending stats only (run export_model.py)")
         self.use_model(self.model)
         self.warned = set()
-        self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
-                             client_id=f"spb-{args.group}-{args.node}")
+        # Persistent session (clean_session False) + QoS 1 subscription: while the gateway is
+        # offline, the broker keeps the machine windows for it (store and forward, Phase 7).
+        self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"spb-{args.group}-{args.node}",
+                             clean_session=not args.persistent_session)
         self.c.on_connect = self.on_connect
         self.c.on_disconnect = self.on_disconnect
         self.c.on_message = self.on_message
-        self.c.reconnect_delay_set(min_delay=1, max_delay=10)
+        self.c.reconnect_delay_set(min_delay=1, max_delay=2)
         self.arm_death()
 
     def use_model(self, model):
@@ -237,7 +239,8 @@ class Gateway:
             return
         print(f"[gw] connected to {self.a.host}:{self.port}{' (TLS)' if self.port == 8883 else ''} as edge node {self.a.group}/{self.a.node}")
         c.subscribe([(self.t("NCMD"), 1), (f"{self.base}/DCMD/{self.a.node}/+", 1),
-                     (f"co326/{self.a.site}/+/vibration", 0), (f"co326/{self.a.site}/+/status", 1)]
+                     (f"co326/{self.a.site}/+/vibration", 1 if self.a.persistent_session else 0),
+                     (f"co326/{self.a.site}/+/status", 1)]
                     + ([(self.a.model_topic, 1)] if self.a.model_topic else []))
         with self.lock:
             self.rebirth_all()
@@ -321,6 +324,11 @@ class Gateway:
 
         p = spb.getDdataPayload()
         ts = int(w["ts"])  # measurement time = when the machine took the window
+        # Data that arrives late (from a buffer after an outage) is marked historical,
+        # as Sparkplug asks, so hosts store it with its own time and do not treat it as live.
+        historical = (t_rx - ts) > self.a.historical_ms
+        if historical:
+            self.stats["historical"] = self.stats.get("historical", 0) + 1
         for name, v in values.items():
             alias, dt = self.metrics[name] if name in self.metrics else CONTROL_METRICS[name]
             if v is None:
@@ -328,11 +336,13 @@ class Gateway:
                 p.metrics[-1].timestamp = ts
             else:
                 addm(p, None, alias, dt, v, ts)   # alias only, no name
-        n = self.pub(self.t("DDATA", m), p)
+            if historical:
+                p.metrics[-1].is_historical = True
+        n = self.pub(self.t("DDATA", m), p, qos=1 if self.a.persistent_session else 0)
         self.stats["ddata"] += 1
         self.stats["bytes"] += n
         print(f"[gw] DDATA {m} seq={p.seq} win={w['seq']} rms={values['Vibration/RMS']:.4f}"
-              f"{health} {n} B {values['Edge/ProcessMs']:.1f} ms")
+              f"{health} {n} B {values['Edge/ProcessMs']:.1f} ms" + (" historical" if historical else ""))
 
     def handle_command(self, parts, body):
         p = Payload.FromString(body)
@@ -413,6 +423,10 @@ def main():
     ap.add_argument("--model", default="models/ae_deploy.json", help="model JSON from export_model.py")
     ap.add_argument("--no-model", action="store_true", help="send stats only")
     ap.add_argument("--condition", default="N15_M07_F10", help="used if a window has no condition")
+    ap.add_argument("--no-persistent-session", dest="persistent_session", action="store_false",
+                    help="store and forward off: windows sent while the gateway is offline are lost")
+    ap.add_argument("--historical-ms", type=int, default=5000,
+                    help="windows older than this when they arrive are sent as historical")
     ap.add_argument("--model-topic", default="co326/fl/model/latest",
                     help="MQTT topic for new models ('' = off)")
     Gateway(ap.parse_args()).run()

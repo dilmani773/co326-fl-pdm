@@ -59,7 +59,11 @@ if (unknown) {
     }
     if (type === 'DDATA') return [null, rebirth];   // cannot use it without names
 }
-msg.payload = { group, type, edge, device, ts: num(p.timestamp) || Date.now(), seq: num(p.seq), metrics };
+// measurement time = the metric timestamp (the window time); payload timestamp = when it was sent
+const mts = p.metrics.length && p.metrics[0].timestamp ? num(p.metrics[0].timestamp) : null;
+const historical = p.metrics.some(m => m.isHistorical);
+msg.payload = { group, type, edge, device, ts: mts || num(p.timestamp) || Date.now(), seq: num(p.seq),
+                historical, metrics };
 return [msg, rebirth];
 """
 
@@ -105,7 +109,8 @@ if (d.type === 'NBIRTH') {
         r.condition = M['Machine/Condition'];
         r.maintenance = !!M['Device Control/Maintenance'];
         const st = M['Health/Status'];
-        if (st !== undefined && st !== null && st !== r.status) {
+        if (d.historical) r.backfilled = (r.backfilled || 0) + 1;
+        if (st !== undefined && st !== null && st !== r.status && !d.historical) {
             if (r.status !== null && r.status !== undefined) event(d.device, `status ${STATUS[r.status]} -> ${STATUS[st]}`);
             r.status = st;
         }
@@ -122,7 +127,8 @@ if (d.type === 'NBIRTH') {
             out[0].push({ payload: `machine,gateway=${esc(d.edge)},machine=${esc(d.device)},condition=${esc(r.condition || 'unknown')} ${fields.join(',')} ${d.ts}` });
         }
         // chart: MMAS divided by the warning level, so 1.0 = warning and 1.5 = abnormal for every model
-        if (r.mmas !== undefined && r.mmas !== null && r.warning) {
+        // (live data only; historical data from a buffer goes to InfluxDB with its own time)
+        if (r.mmas !== undefined && r.mmas !== null && r.warning && !d.historical) {
             const ratio = Math.min(r.mmas / r.warning, 5);
             // level lines first, so they always get the first two chart colours (orange, red)
             out[2] = [{ topic: 'warning level', payload: 1.0 }, { topic: 'abnormal level', payload: 1.5 },
@@ -142,7 +148,8 @@ out[1] = { payload: Object.values(twin).sort((a, b) => a.machine.localeCompare(b
     'RMS (g)': r.rms !== undefined && r.rms !== null ? r.rms.toFixed(4) : '-',
     Condition: r.condition || '-',
     Model: r.model || '-',
-    'Last data': r.last ? time(r.last) : '-'
+    'Last data': r.last ? time(r.last) : '-',
+    'Backfilled': r.backfilled || 0
 })) };
 const names = Object.keys(twin).sort();
 if (JSON.stringify(names) !== JSON.stringify(context.get('names'))) {

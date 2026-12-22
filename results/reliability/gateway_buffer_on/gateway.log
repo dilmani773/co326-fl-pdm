@@ -1,0 +1,198 @@
+[gw] model ae_env_fold1_seed0: 10 features, warning 3.1173, abnormal 4.6760, conditions ['N09_M07_F10', 'N15_M01_F10', 'N15_M07_F04', 'N15_M07_F10']
+[gw] connected to localhost:8883 (TLS) as edge node co326/gateway1
+[gw] NBIRTH bdSeq=17 seq=0
+[gw] *** new model from co326/fl/model/latest: fl_fold1_seed0_median_trim, warning 1.3371, abnormal 2.0057 ***
+[gw] NBIRTH bdSeq=17 seq=0
+[gw] DBIRTH M2 seq=1
+[gw] DDATA M2 seq=2 win=0 rms=0.2771 score=42.6263 mmas=42.6263 abnormal 435 B 6.8 ms
+[gw] DBIRTH M1 seq=3
+[gw] DDATA M1 seq=4 win=0 rms=0.0989 score=0.3354 mmas=0.3354 normal 435 B 4.0 ms
+[gw] DDATA M1 seq=5 win=1 rms=0.0989 score=0.5467 mmas=0.4411 normal 435 B 4.0 ms
+[gw] DDATA M2 seq=6 win=1 rms=0.2759 score=36.3761 mmas=39.5012 abnormal 435 B 2.9 ms
+[gw] DDATA M2 seq=7 win=2 rms=0.2782 score=37.6457 mmas=38.8827 abnormal 435 B 3.3 ms
+[gw] DDATA M1 seq=8 win=2 rms=0.0981 score=0.4853 mmas=0.4558 normal 435 B 3.9 ms
+[gw] DDATA M1 seq=9 win=3 rms=0.0995 score=1.4375 mmas=0.7013 normal 435 B 6.6 ms
+[gw] DDATA M2 seq=10 win=3 rms=0.2779 score=40.1915 mmas=39.2099 abnormal 435 B 6.3 ms
+[gw] DDATA M2 seq=11 win=4 rms=0.2845 score=43.3116 mmas=40.0302 abnormal 435 B 4.9 ms
+[gw] DDATA M1 seq=12 win=4 rms=0.0958 score=0.2407 mmas=0.6092 normal 435 B 5.9 ms
+[gw] DDATA M1 seq=13 win=5 rms=0.0975 score=1.7040 mmas=0.7916 normal 435 B 3.8 ms
+[gw] DDATA M2 seq=14 win=5 rms=0.2817 score=40.1087 mmas=40.0433 abnormal 435 B 6.0 ms
+[gw] DDATA M1 seq=15 win=6 rms=0.0981 score=0.4875 mmas=0.7482 normal 435 B 3.3 ms
+[gw] DDATA M2 seq=16 win=6 rms=0.2829 score=38.5047 mmas=39.8235 abnormal 435 B 4.1 ms
+[gw] DDATA M1 seq=17 win=7 rms=0.0993 score=0.3805 mmas=0.7022 normal 435 B 4.6 ms
+[gw] DDATA M2 seq=18 win=7 rms=0.2841 score=36.5882 mmas=39.4191 abnormal 435 B 5.1 ms
+[gw] DDATA M2 seq=19 win=8 rms=0.2830 score=42.1456 mmas=39.7220 abnormal 435 B 3.3 ms
+[gw] DDATA M1 seq=20 win=8 rms=0.0967 score=1.0421 mmas=0.7400 normal 435 B 2.5 ms
+[gw] DDATA M2 seq=21 win=9 rms=0.2851 score=42.2523 mmas=39.9751 abnormal 435 B 4.1 ms
+[gw] DDATA M1 seq=22 win=9 rms=0.0976 score=0.6094 mmas=0.7269 normal 435 B 4.7 ms
+[gw] DDATA M2 seq=23 win=10 rms=0.2809 score=38.7664 mmas=39.5891 abnormal 435 B 2.8 ms
+[gw] DDATA M1 seq=24 win=10 rms=0.0970 score=0.2592 mmas=0.7193 normal 435 B 4.1 ms
+[gw] DDATA M1 seq=25 win=11 rms=0.0959 score=0.6558 mmas=0.7302 normal 435 B 2.9 ms
+[gw] DDATA M2 seq=26 win=11 rms=0.2828 score=41.2680 mmas=40.0783 abnormal 435 B 4.2 ms
+[gw] DDATA M2 seq=27 win=12 rms=0.2854 score=43.1026 mmas=40.6240 abnormal 435 B 3.4 ms
+[gw] DDATA M1 seq=28 win=12 rms=0.1000 score=1.1245 mmas=0.7941 normal 435 B 3.5 ms
+[gw] DDATA M2 seq=29 win=13 rms=0.2814 score=39.6832 mmas=40.5731 abnormal 435 B 7.6 ms
+[gw] DDATA M1 seq=30 win=13 rms=0.0977 score=0.4939 mmas=0.6997 normal 435 B 5.7 ms
+[gw] DDATA M2 seq=31 win=14 rms=0.2823 score=38.3279 mmas=40.0748 abnormal 435 B 5.4 ms
+[gw] DDATA M1 seq=32 win=14 rms=0.0957 score=0.4621 mmas=0.7219 normal 435 B 3.2 ms
+[gw] DDATA M1 seq=33 win=15 rms=0.0998 score=1.4853 mmas=0.7000 normal 435 B 4.8 ms
+[gw] DDATA M2 seq=34 win=15 rms=0.2838 score=40.7751 mmas=40.1414 abnormal 435 B 4.7 ms
+[gw] DDATA M1 seq=35 win=16 rms=0.0965 score=0.6942 mmas=0.7207 normal 435 B 9.2 ms
+[gw] DDATA M2 seq=36 win=16 rms=0.2810 score=41.9432 mmas=40.4852 abnormal 435 B 4.7 ms
+[gw] DDATA M1 seq=37 win=17 rms=0.0961 score=0.5222 mmas=0.7349 normal 435 B 2.9 ms
+[gw] DDATA M2 seq=38 win=17 rms=0.2830 score=40.3871 mmas=40.8651 abnormal 435 B 2.9 ms
+[gw] DDATA M2 seq=39 win=18 rms=0.2844 score=37.2981 mmas=40.3804 abnormal 435 B 4.5 ms
+[gw] DDATA M1 seq=40 win=18 rms=0.0929 score=0.1962 mmas=0.6503 normal 435 B 5.5 ms
+[gw] DDATA M2 seq=41 win=19 rms=0.2802 score=39.2396 mmas=40.0791 abnormal 435 B 3.3 ms
+[gw] DDATA M1 seq=42 win=19 rms=0.0995 score=0.5918 mmas=0.6485 normal 435 B 3.3 ms
+[gw] DDATA M1 seq=43 win=20 rms=0.1039 score=0.7807 mmas=0.7007 normal 435 B 2.8 ms
+[gw] DDATA M2 seq=44 win=20 rms=0.2817 score=40.2867 mmas=40.2312 abnormal 435 B 3.9 ms
+[gw] DDATA M2 seq=45 win=21 rms=0.2822 score=36.6733 mmas=39.7717 abnormal 435 B 3.3 ms
+[gw] DDATA M1 seq=46 win=21 rms=0.1008 score=0.3452 mmas=0.6696 normal 435 B 3.1 ms
+[gw] DDATA M2 seq=47 win=22 rms=0.2813 score=36.8218 mmas=39.1436 abnormal 435 B 5.3 ms
+[gw] DDATA M1 seq=48 win=22 rms=0.0986 score=0.4431 mmas=0.6015 normal 435 B 7.6 ms
+[gw] DDATA M1 seq=49 win=23 rms=0.0980 score=0.8530 mmas=0.6374 normal 435 B 10.1 ms
+[gw] DDATA M2 seq=50 win=23 rms=0.2800 score=39.3672 mmas=39.1120 abnormal 435 B 6.5 ms
+[gw] DDATA M2 seq=51 win=24 rms=0.2839 score=39.9085 mmas=39.2701 abnormal 435 B 3.9 ms
+[gw] DDATA M1 seq=52 win=24 rms=0.0980 score=0.9013 mmas=0.6813 normal 435 B 4.8 ms
+[gw] DDATA M1 seq=53 win=25 rms=0.0973 score=0.6961 mmas=0.6024 normal 435 B 3.4 ms
+[gw] DDATA M2 seq=54 win=25 rms=0.2838 score=39.9562 mmas=39.1882 abnormal 435 B 4.8 ms
+[gw] DDATA M1 seq=55 win=26 rms=0.1014 score=0.2024 mmas=0.5532 normal 435 B 3.8 ms
+[gw] DDATA M2 seq=56 win=26 rms=0.2822 score=38.3890 mmas=38.8328 abnormal 435 B 5.2 ms
+[gw] DDATA M1 seq=57 win=27 rms=0.0993 score=0.3986 mmas=0.5408 normal 435 B 2.8 ms
+[gw] DDATA M2 seq=58 win=27 rms=0.2823 score=35.5738 mmas=38.3514 abnormal 435 B 4.2 ms
+[gw] DDATA M1 seq=59 win=28 rms=0.1003 score=0.6146 mmas=0.5827 normal 435 B 3.6 ms
+[gw] DDATA M2 seq=60 win=28 rms=0.2825 score=37.7005 mmas=38.3917 abnormal 435 B 3.2 ms
+[gw] DDATA M2 seq=61 win=29 rms=0.2824 score=40.7230 mmas=38.5400 abnormal 435 B 3.1 ms
+[gw] DDATA M1 seq=62 win=29 rms=0.0970 score=1.6463 mmas=0.6881 normal 435 B 3.4 ms
+[gw] model ae_env_fold1_seed0: 10 features, warning 3.1173, abnormal 4.6760, conditions ['N09_M07_F10', 'N15_M01_F10', 'N15_M07_F04', 'N15_M07_F10']
+[gw] connected to localhost:8883 (TLS) as edge node co326/gateway1
+[gw] NBIRTH bdSeq=18 seq=0
+[gw] DBIRTH M2 seq=1
+[gw] DDATA M2 seq=2 win=30 rms=0.2849 score=31.4108 mmas=31.4108 abnormal 483 B 7.3 ms historical
+[gw] DBIRTH M1 seq=3
+[gw] DDATA M1 seq=4 win=30 rms=0.0945 score=0.1304 mmas=0.1304 normal 483 B 5.6 ms historical
+[gw] DDATA M1 seq=5 win=31 rms=0.0922 score=0.1695 mmas=0.1499 normal 483 B 5.2 ms historical
+[gw] DDATA M2 seq=6 win=31 rms=0.2828 score=37.1709 mmas=34.2908 abnormal 483 B 11.0 ms historical
+[gw] DDATA M2 seq=7 win=32 rms=0.2838 score=32.9083 mmas=33.8300 abnormal 483 B 8.0 ms historical
+[gw] DDATA M1 seq=8 win=32 rms=0.1021 score=0.3574 mmas=0.2191 normal 483 B 10.5 ms historical
+[gw] DDATA M2 seq=9 win=33 rms=0.2836 score=34.8170 mmas=34.0767 abnormal 483 B 8.3 ms historical
+[gw] DDATA M1 seq=10 win=33 rms=0.0964 score=0.1206 mmas=0.1945 normal 483 B 8.3 ms historical
+[gw] DDATA M2 seq=11 win=34 rms=0.2797 score=34.2134 mmas=34.1041 abnormal 483 B 8.7 ms historical
+[gw] DDATA M1 seq=12 win=34 rms=0.1006 score=0.1994 mmas=0.1955 normal 483 B 8.3 ms historical
+[gw] DDATA M2 seq=13 win=35 rms=0.2828 score=34.6096 mmas=34.1883 abnormal 483 B 9.7 ms historical
+[gw] DDATA M1 seq=14 win=35 rms=0.1019 score=0.1018 mmas=0.1799 normal 483 B 7.6 ms historical
+[gw] DDATA M1 seq=15 win=36 rms=0.0985 score=0.3485 mmas=0.2040 normal 483 B 9.8 ms historical
+[gw] DDATA M2 seq=16 win=36 rms=0.2823 score=32.7460 mmas=33.9823 abnormal 483 B 8.6 ms historical
+[gw] DDATA M2 seq=17 win=37 rms=0.2839 score=32.8671 mmas=33.8429 abnormal 483 B 8.3 ms historical
+[gw] DDATA M1 seq=18 win=37 rms=0.1010 score=0.4628 mmas=0.2363 normal 483 B 8.1 ms historical
+[gw] DDATA M2 seq=19 win=38 rms=0.2820 score=33.9042 mmas=33.8497 abnormal 483 B 7.1 ms historical
+[gw] DDATA M1 seq=20 win=38 rms=0.1014 score=0.1720 mmas=0.2292 normal 483 B 7.4 ms historical
+[gw] DDATA M2 seq=21 win=39 rms=0.2815 score=33.5947 mmas=33.8242 abnormal 483 B 7.7 ms historical
+[gw] DDATA M1 seq=22 win=39 rms=0.0975 score=0.0473 mmas=0.2110 normal 483 B 7.3 ms historical
+[gw] DDATA M1 seq=23 win=40 rms=0.1003 score=0.0799 mmas=0.2059 normal 483 B 9.0 ms historical
+[gw] DDATA M2 seq=24 win=40 rms=0.2827 score=35.3515 mmas=34.2183 abnormal 483 B 8.6 ms historical
+[gw] DDATA M2 seq=25 win=41 rms=0.2824 score=34.3646 mmas=33.9376 abnormal 483 B 4.9 ms historical
+[gw] DDATA M1 seq=26 win=41 rms=0.1004 score=0.1698 mmas=0.2060 normal 483 B 4.6 ms historical
+[gw] DDATA M1 seq=27 win=42 rms=0.0997 score=0.2254 mmas=0.1928 normal 483 B 4.6 ms historical
+[gw] DDATA M2 seq=28 win=42 rms=0.2833 score=33.6719 mmas=34.0140 abnormal 483 B 6.2 ms historical
+[gw] DDATA M2 seq=29 win=43 rms=0.2823 score=34.3543 mmas=33.9677 abnormal 483 B 6.0 ms historical
+[gw] DDATA M1 seq=30 win=43 rms=0.0984 score=0.3493 mmas=0.2156 normal 483 B 5.5 ms historical
+[gw] DDATA M2 seq=31 win=44 rms=0.2814 score=35.5625 mmas=34.1026 abnormal 483 B 5.8 ms historical
+[gw] DDATA M1 seq=32 win=44 rms=0.0974 score=0.1484 mmas=0.2105 normal 483 B 7.2 ms historical
+[gw] DDATA M2 seq=33 win=45 rms=0.2839 score=34.8452 mmas=34.1262 abnormal 483 B 6.4 ms historical
+[gw] DDATA M1 seq=34 win=45 rms=0.0947 score=0.1022 mmas=0.2106 normal 483 B 8.4 ms historical
+[gw] DDATA M2 seq=35 win=46 rms=0.2847 score=34.6913 mmas=34.3207 abnormal 483 B 8.6 ms historical
+[gw] DDATA M1 seq=36 win=46 rms=0.0959 score=0.0844 mmas=0.1841 normal 483 B 8.5 ms historical
+[gw] DDATA M2 seq=37 win=47 rms=0.2820 score=32.2692 mmas=34.2609 abnormal 483 B 5.5 ms historical
+[gw] DDATA M1 seq=38 win=47 rms=0.1002 score=0.3292 mmas=0.1708 normal 483 B 7.3 ms historical
+[gw] DDATA M2 seq=39 win=48 rms=0.2839 score=31.3421 mmas=34.0047 abnormal 483 B 7.0 ms historical
+[gw] DDATA M1 seq=40 win=48 rms=0.0966 score=0.1397 mmas=0.1676 normal 483 B 6.0 ms historical
+[gw] DDATA M1 seq=41 win=49 rms=0.0981 score=0.5103 mmas=0.2139 normal 483 B 8.6 ms historical
+[gw] DDATA M2 seq=42 win=49 rms=0.2823 score=32.1547 mmas=33.8607 abnormal 483 B 4.8 ms historical
+[gw] DDATA M2 seq=43 win=50 rms=0.2833 score=30.9421 mmas=33.4198 abnormal 483 B 5.6 ms historical
+[gw] DDATA M1 seq=44 win=50 rms=0.0996 score=0.0950 mmas=0.2154 normal 483 B 8.0 ms historical
+[gw] DDATA M2 seq=45 win=51 rms=0.2825 score=31.5716 mmas=33.1405 abnormal 483 B 6.8 ms historical
+[gw] DDATA M1 seq=46 win=51 rms=0.0978 score=0.1556 mmas=0.2140 normal 483 B 8.3 ms historical
+[gw] DDATA M1 seq=47 win=52 rms=0.0974 score=0.5473 mmas=0.2461 normal 483 B 4.8 ms historical
+[gw] DDATA M2 seq=48 win=52 rms=0.2830 score=29.8083 mmas=32.7541 abnormal 483 B 6.0 ms historical
+[gw] DDATA M2 seq=49 win=53 rms=0.2832 score=36.7020 mmas=32.9889 abnormal 483 B 6.3 ms historical
+[gw] DDATA M1 seq=50 win=53 rms=0.0979 score=0.2524 mmas=0.2365 normal 483 B 6.5 ms historical
+[gw] DDATA M2 seq=51 win=54 rms=0.2810 score=32.9257 mmas=32.7252 abnormal 483 B 7.7 ms historical
+[gw] DDATA M1 seq=52 win=54 rms=0.0952 score=0.5640 mmas=0.2780 normal 483 B 7.4 ms historical
+[gw] DDATA M1 seq=53 win=55 rms=0.0965 score=0.1380 mmas=0.2816 normal 483 B 7.9 ms historical
+[gw] DDATA M2 seq=54 win=55 rms=0.2837 score=34.2694 mmas=32.6676 abnormal 483 B 7.8 ms historical
+[gw] DDATA M1 seq=55 win=56 rms=0.0987 score=0.3010 mmas=0.3033 normal 483 B 8.5 ms historical
+[gw] DDATA M2 seq=56 win=56 rms=0.2834 score=33.8103 mmas=32.5795 abnormal 483 B 7.1 ms historical
+[gw] DDATA M1 seq=57 win=57 rms=0.0965 score=0.2055 mmas=0.2909 normal 483 B 7.3 ms historical
+[gw] DDATA M2 seq=58 win=57 rms=0.2815 score=32.1447 mmas=32.5671 abnormal 483 B 7.2 ms historical
+[gw] DDATA M1 seq=59 win=58 rms=0.0983 score=0.1708 mmas=0.2940 normal 483 B 7.0 ms historical
+[gw] DDATA M2 seq=60 win=58 rms=0.2815 score=33.4607 mmas=32.7789 abnormal 483 B 7.5 ms historical
+[gw] DDATA M1 seq=61 win=59 rms=0.0983 score=0.1341 mmas=0.2564 normal 435 B 7.9 ms
+[gw] DDATA M2 seq=62 win=59 rms=0.2851 score=35.6289 mmas=33.1264 abnormal 435 B 8.2 ms
+[gw] DDATA M2 seq=63 win=60 rms=0.2857 score=30.9177 mmas=33.1239 abnormal 435 B 7.9 ms
+[gw] DDATA M1 seq=64 win=60 rms=0.0968 score=0.1939 mmas=0.2663 normal 435 B 8.9 ms
+[gw] DDATA M1 seq=65 win=61 rms=0.0957 score=0.2072 mmas=0.2714 normal 435 B 7.8 ms
+[gw] DDATA M2 seq=66 win=61 rms=0.2838 score=33.1645 mmas=33.2832 abnormal 435 B 7.6 ms
+[gw] DDATA M1 seq=67 win=62 rms=0.0953 score=0.0896 mmas=0.2257 normal 435 B 7.2 ms
+[gw] DDATA M2 seq=68 win=62 rms=0.2827 score=31.9359 mmas=33.4960 abnormal 435 B 7.7 ms
+[gw] DDATA M1 seq=69 win=63 rms=0.0999 score=0.3960 mmas=0.2400 normal 435 B 8.2 ms
+[gw] DDATA M2 seq=70 win=63 rms=0.2837 score=34.2659 mmas=33.2524 abnormal 435 B 7.4 ms
+[gw] *** new model from co326/fl/model/latest: fl_fold1_seed0_median_trim, warning 1.3371, abnormal 2.0057 ***
+[gw] NBIRTH bdSeq=18 seq=0
+[gw] DBIRTH M2 seq=1
+[gw] DBIRTH M1 seq=2
+[gw] DDATA M2 seq=3 win=64 rms=0.2830 score=32.8746 mmas=32.8746 abnormal 435 B 6.2 ms
+[gw] DDATA M1 seq=4 win=64 rms=0.1001 score=0.3527 mmas=0.3527 normal 435 B 6.4 ms
+[gw] DDATA M1 seq=5 win=65 rms=0.0959 score=0.4900 mmas=0.4213 normal 435 B 8.0 ms
+[gw] DDATA M2 seq=6 win=65 rms=0.2846 score=36.1365 mmas=34.5055 abnormal 435 B 5.6 ms
+[gw] DDATA M1 seq=7 win=66 rms=0.0988 score=0.3719 mmas=0.4048 normal 435 B 4.8 ms
+[gw] DDATA M2 seq=8 win=66 rms=0.2863 score=35.4087 mmas=34.8066 abnormal 435 B 4.8 ms
+[gw] DDATA M2 seq=9 win=67 rms=0.2827 score=35.8563 mmas=35.0690 abnormal 435 B 5.2 ms
+[gw] DDATA M1 seq=10 win=67 rms=0.0945 score=0.3888 mmas=0.4008 normal 435 B 4.6 ms
+[gw] DDATA M2 seq=11 win=68 rms=0.2855 score=36.7271 mmas=35.4006 abnormal 435 B 6.4 ms
+[gw] DDATA M1 seq=12 win=68 rms=0.1013 score=1.0365 mmas=0.5280 normal 435 B 5.1 ms
+[gw] DDATA M2 seq=13 win=69 rms=0.2858 score=39.4253 mmas=36.0714 abnormal 435 B 5.0 ms
+[gw] DDATA M1 seq=14 win=69 rms=0.0967 score=0.3852 mmas=0.5042 normal 435 B 5.1 ms
+[gw] DDATA M1 seq=15 win=70 rms=0.0983 score=0.9100 mmas=0.5621 normal 435 B 4.9 ms
+[gw] DDATA M2 seq=16 win=70 rms=0.2853 score=38.5527 mmas=36.4259 abnormal 435 B 5.0 ms
+[gw] DDATA M1 seq=17 win=71 rms=0.0966 score=1.1777 mmas=0.6391 normal 435 B 5.1 ms
+[gw] DDATA M2 seq=18 win=71 rms=0.2859 score=35.1322 mmas=36.2642 abnormal 435 B 5.2 ms
+[gw] DDATA M1 seq=19 win=72 rms=0.0981 score=1.5218 mmas=0.7372 normal 435 B 5.3 ms
+[gw] DDATA M2 seq=20 win=72 rms=0.2839 score=39.6076 mmas=36.6357 abnormal 435 B 7.8 ms
+[gw] DDATA M2 seq=21 win=73 rms=0.2858 score=37.8983 mmas=36.7619 abnormal 435 B 5.0 ms
+[gw] DDATA M1 seq=22 win=73 rms=0.1004 score=1.4839 mmas=0.8118 normal 435 B 8.2 ms
+[gw] DDATA M2 seq=23 win=74 rms=0.2864 score=39.6030 mmas=37.4348 abnormal 435 B 5.0 ms
+[gw] DDATA M1 seq=24 win=74 rms=0.0994 score=0.4579 mmas=0.8224 normal 435 B 5.4 ms
+[gw] DDATA M1 seq=25 win=75 rms=0.0977 score=0.7813 mmas=0.8515 normal 435 B 5.4 ms
+[gw] DDATA M2 seq=26 win=75 rms=0.2850 score=34.8435 mmas=37.3055 abnormal 435 B 6.5 ms
+[gw] DDATA M1 seq=27 win=76 rms=0.0981 score=0.3386 mmas=0.8482 normal 435 B 10.4 ms
+[gw] DDATA M2 seq=28 win=76 rms=0.2832 score=36.6617 mmas=37.4308 abnormal 435 B 5.8 ms
+[gw] DDATA M2 seq=29 win=77 rms=0.2851 score=38.3754 mmas=37.6827 abnormal 435 B 4.3 ms
+[gw] DDATA M1 seq=30 win=77 rms=0.1028 score=0.9726 mmas=0.9065 normal 435 B 4.5 ms
+[gw] DDATA M2 seq=31 win=78 rms=0.2870 score=36.3235 mmas=37.6423 abnormal 435 B 3.4 ms
+[gw] DDATA M1 seq=32 win=78 rms=0.0968 score=0.6350 mmas=0.8664 normal 435 B 3.0 ms
+[gw] DDATA M2 seq=33 win=79 rms=0.2843 score=36.3131 mmas=37.3311 abnormal 435 B 5.2 ms
+[gw] DDATA M1 seq=34 win=79 rms=0.0966 score=0.1910 mmas=0.8470 normal 435 B 4.8 ms
+[gw] DDATA M1 seq=35 win=80 rms=0.0989 score=0.3354 mmas=0.7895 normal 435 B 3.2 ms
+[gw] DDATA M2 seq=36 win=80 rms=0.2771 score=42.6263 mmas=37.7385 abnormal 435 B 3.0 ms
+[gw] DDATA M1 seq=37 win=81 rms=0.0989 score=0.5467 mmas=0.7264 normal 435 B 2.8 ms
+[gw] DDATA M2 seq=38 win=81 rms=0.2759 score=36.3761 mmas=37.8629 abnormal 435 B 2.7 ms
+[gw] DDATA M2 seq=39 win=82 rms=0.2782 score=37.6457 mmas=37.6667 abnormal 435 B 4.7 ms
+[gw] DDATA M1 seq=40 win=82 rms=0.0981 score=0.4853 mmas=0.6228 normal 435 B 4.9 ms
+[gw] DDATA M1 seq=41 win=83 rms=0.0995 score=1.4375 mmas=0.6181 normal 435 B 4.6 ms
+[gw] DDATA M2 seq=42 win=83 rms=0.2779 score=40.1915 mmas=37.8960 abnormal 435 B 4.6 ms
+[gw] DDATA M2 seq=43 win=84 rms=0.2845 score=43.3116 mmas=38.2669 abnormal 435 B 3.6 ms
+[gw] DDATA M1 seq=44 win=84 rms=0.0958 score=0.2407 mmas=0.5964 normal 435 B 3.4 ms
+[gw] DDATA M2 seq=45 win=85 rms=0.2817 score=40.1087 mmas=38.7934 abnormal 435 B 4.7 ms
+[gw] DDATA M1 seq=46 win=85 rms=0.0975 score=1.7040 mmas=0.6887 normal 435 B 4.3 ms
+[gw] DDATA M2 seq=47 win=86 rms=0.2829 score=38.5047 mmas=38.9777 abnormal 435 B 4.1 ms
+[gw] DDATA M1 seq=48 win=86 rms=0.0981 score=0.4875 mmas=0.7036 normal 435 B 4.1 ms
+[gw] DDATA M1 seq=49 win=87 rms=0.0993 score=0.3805 mmas=0.6444 normal 435 B 3.9 ms
+[gw] DDATA M2 seq=50 win=87 rms=0.2841 score=36.5882 mmas=38.7989 abnormal 435 B 5.3 ms
+[gw] DDATA M1 seq=51 win=88 rms=0.0967 score=1.0421 mmas=0.6851 normal 435 B 4.3 ms
+[gw] DDATA M2 seq=52 win=88 rms=0.2830 score=42.1456 mmas=39.3812 abnormal 435 B 3.9 ms
+[gw] DDATA M2 seq=53 win=89 rms=0.2851 score=42.2523 mmas=39.9751 abnormal 435 B 3.0 ms
+[gw] DDATA M1 seq=54 win=89 rms=0.0976 score=0.6094 mmas=0.7269 normal 435 B 3.7 ms
+[gw] DDEATH M2 seq=55
+[gw] DDEATH M1 seq=56

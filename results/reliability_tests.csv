@@ -1,0 +1,9 @@
+fault,store_and_forward,machine,windows_sent,windows_received,windows_lost,lost_during_fault_pct,historical,max_delay_s,ndeath_after_s,first_data_after_restore_s,run_s
+broker,off,M1,90,58,32,106.7,0,0.1,,1.6,102
+broker,off,M2,90,58,32,106.7,0,0.1,,1.6,102
+broker,on,M1,90,90,0,0.0,27,31.6,,1.1,102
+broker,on,M2,90,90,0,0.0,27,31.7,,1.2,102
+gateway,off,M1,90,57,33,110.0,0,0.1,0.0,3.6,102
+gateway,off,M2,90,57,33,110.0,0,0.1,0.0,3.6,102
+gateway,on,M1,90,90,0,0.0,29,33.3,0.0,4.0,102
+gateway,on,M2,90,90,0,0.0,29,33.2,0.0,3.9,102
