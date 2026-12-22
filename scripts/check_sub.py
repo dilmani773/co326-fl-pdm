@@ -14,6 +14,8 @@ import time
 import numpy as np
 import paho.mqtt.client as mqtt
 
+import mqtt_security
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -51,7 +53,7 @@ def main():
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="check-sub")
     client.on_connect = on_connect
     client.on_message = on_message
-    client.connect(args.host, args.port, keepalive=30)
+    client.connect(args.host, mqtt_security.setup(client, "monitor", args.port), keepalive=30)
     try:
         client.loop_forever()
     except KeyboardInterrupt:

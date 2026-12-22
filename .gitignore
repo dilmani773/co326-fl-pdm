@@ -27,3 +27,4 @@ docker/nodered/lib/
 docker/nodered/node_modules/
 docker/nodered/context/
 docker/nodered/.npm/
+security/certs/

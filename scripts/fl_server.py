@@ -27,6 +27,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fl_common as fc                         # noqa: E402
+import mqtt_security                           # noqa: E402
 from train_central import AutoEncoder, N_MMAS  # noqa: E402
 from export_model import torch_layers          # noqa: E402
 
@@ -84,7 +85,7 @@ class Server:
 
     def run(self):
         a = self.a
-        self.c.connect(a.host, a.port, keepalive=30)
+        self.c.connect(a.host, mqtt_security.setup(self.c, "fl-server", a.port), keepalive=30)
         self.c.loop_start()
         train_sites = list(a.sites)
         all_sites = train_sites + ([a.val_site] if a.val_site else [])

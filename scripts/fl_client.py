@@ -26,6 +26,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fl_common as fc                                                # noqa: E402
+import mqtt_security                                                  # noqa: E402
 from train_central import AutoEncoder, feature_columns, recon_error, add_mmas  # noqa: E402
 from train_fl import local_train                                      # noqa: E402
 
@@ -115,7 +116,7 @@ def main():
 
     c.on_connect = on_connect
     c.on_message = on_message
-    c.connect(args.host, args.port, keepalive=30)
+    c.connect(args.host, mqtt_security.setup(c, args.site, args.port), keepalive=30)
     c.loop_start()
     try:
         while not state["done"].wait(0.5):

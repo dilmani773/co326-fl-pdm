@@ -1,0 +1,12 @@
+id,test,expected,observed,pass
+T1,Connect with plain MQTT on port 1883 (no TLS),refused,refused,PASS
+T2,Connect with TLS but no client certificate,refused,refused,PASS
+T3,Connect with a certificate from another CA (claims to be gateway1),refused,refused,PASS
+T4,Machine certificate sends a DCMD command to the gateway,dropped by ACL,not delivered,PASS
+T5,Machine certificate pretends to be the gateway (NBIRTH),dropped by ACL,not delivered,PASS
+T6,Machine certificate reads plant data (spBv1.0/#),dropped by ACL,not delivered,PASS
+T7,Machine certificate replaces the FL model on co326/fl/model/latest,dropped by ACL,not delivered,PASS
+T8,FL site sends a reply in the name of another site,dropped by ACL,not delivered,PASS
+C1,Node RED sends a DCMD to the gateway,delivered,delivered,PASS
+C2,"Gateway publishes DDATA, monitor reads it",delivered,delivered,PASS
+C3,FL site sends its own reply to the server,delivered,delivered,PASS

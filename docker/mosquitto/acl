@@ -1,0 +1,69 @@
+# Mosquitto ACL for the CO326 plant (made by scripts/make_certs.py).
+# The user name is the CN of the client certificate (use_identity_as_username).
+# Anything not listed here is denied.
+
+# Simulated machines (sensors): only their own raw data and status
+user machines
+topic write co326/+/+/vibration
+topic write co326/+/+/status
+
+# Edge gateway (Sparkplug B edge node gateway1)
+user gateway1
+topic read co326/+/+/vibration
+topic read co326/+/+/status
+topic write spBv1.0/co326/NBIRTH/gateway1
+topic write spBv1.0/co326/NDEATH/gateway1
+topic write spBv1.0/co326/DBIRTH/gateway1/+
+topic write spBv1.0/co326/DDATA/gateway1/+
+topic write spBv1.0/co326/DDEATH/gateway1/+
+topic read spBv1.0/co326/NCMD/gateway1
+topic read spBv1.0/co326/DCMD/gateway1/+
+topic read co326/fl/model/latest
+
+# Digital twin (Sparkplug host application): reads all, sends commands
+user nodered
+topic read spBv1.0/co326/#
+topic write spBv1.0/co326/NCMD/+
+topic write spBv1.0/co326/DCMD/+/+
+
+# Engineer tools (spb_monitor.py, check_sub.py): read only, plus rebirth requests
+user monitor
+topic read spBv1.0/co326/#
+topic read co326/+/+/vibration
+topic read co326/+/+/status
+topic write spBv1.0/co326/NCMD/+
+
+# Federated learning server
+user fl-server
+topic write co326/fl/server/status
+topic write co326/fl/cmd
+topic write co326/fl/model/latest
+topic read co326/fl/client/+/status
+topic read co326/fl/reply/+
+
+# Federated learning sites: commands in, their own replies and status out
+user site1
+topic read co326/fl/cmd
+topic write co326/fl/reply/site1
+topic write co326/fl/client/site1/status
+
+user site2
+topic read co326/fl/cmd
+topic write co326/fl/reply/site2
+topic write co326/fl/client/site2/status
+
+user site3
+topic read co326/fl/cmd
+topic write co326/fl/reply/site3
+topic write co326/fl/client/site3/status
+
+user site4
+topic read co326/fl/cmd
+topic write co326/fl/reply/site4
+topic write co326/fl/client/site4/status
+
+user val
+topic read co326/fl/cmd
+topic write co326/fl/reply/val
+topic write co326/fl/client/val/status
+

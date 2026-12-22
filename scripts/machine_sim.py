@@ -27,6 +27,8 @@ import time
 import numpy as np
 import paho.mqtt.client as mqtt
 
+import mqtt_security
+
 FS = 4000           # Hz, after downsampling (ADXL355)
 WIN = 4000          # samples per 1 s window
 BPFO_FACTOR = 3.054  # x shaft speed, 6203 bearing (8 balls, 6.75 / 28.55 mm)
@@ -154,7 +156,7 @@ def main():
         if reason_code.is_failure:
             print(f"[sim] connect refused: {reason_code}")
             return
-        print(f"[sim] connected to {args.host}:{args.port} as {c._client_id.decode()}")
+        print(f"[sim] connected to {args.host}:{port} as {c._client_id.decode()}")
         c.publish(t_status, status_payload("online", args.machine), qos=1, retain=True)
         connected.set()
 
@@ -166,10 +168,11 @@ def main():
     client.on_disconnect = on_disconnect
     client.reconnect_delay_set(min_delay=1, max_delay=10)
 
+    port = mqtt_security.setup(client, "machines", args.port)
     try:
-        client.connect(args.host, args.port, keepalive=30)
+        client.connect(args.host, port, keepalive=30)
     except (ConnectionRefusedError, OSError) as e:
-        raise SystemExit(f"[sim] cannot reach broker at {args.host}:{args.port} ({e}). Is Mosquitto running?")
+        raise SystemExit(f"[sim] cannot reach broker at {args.host} ({e}). Is Mosquitto running?")
     client.loop_start()
     if not connected.wait(10):
         client.loop_stop()

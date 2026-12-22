@@ -4,13 +4,13 @@
 #   docker compose down       stop (data in InfluxDB is kept in the influx-data volume)
 #
 # Ports on this laptop:
-#   1883  MQTT broker (Mosquitto). The Python scripts use localhost:1883 as before.
+#   8883  MQTT broker over TLS with client certificates (Phase 7). 1883 = plain, debugging only.
 #   8086  InfluxDB 2 (web UI http://localhost:8086)
 #   1880  Node-RED (editor http://localhost:1880, twin dashboard http://localhost:1880/dashboard)
 # Inside Docker, Node-RED reaches the others as mosquitto:1883 and influxdb:8086.
 #
 # Secrets come from the .env file next to this file (not in git). See .env.example.
-# Phase 7 adds TLS, client certificates and ACL to the broker.
+# Phase 7: python scripts/make_certs.py makes security/certs and docker/mosquitto/acl.
 
 name: co326
 
@@ -18,9 +18,13 @@ services:
   mosquitto:
     image: eclipse-mosquitto:2
     ports:
-      - "1883:1883"
+      - "1883:1883"                  # plain MQTT (only with MQTT_CONF=mosquitto.conf)
+      - "8883:8883"                  # MQTT over TLS with client certificates (Phase 7)
     volumes:
-      - ./docker/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      # MQTT_CONF in .env: mosquitto_secure.conf (Phase 7) or mosquitto.conf (plain, for debugging)
+      - ./docker/mosquitto/${MQTT_CONF:-mosquitto_secure.conf}:/mosquitto/config/mosquitto.conf:ro
+      - ./docker/mosquitto/acl:/mosquitto/config/acl:ro
+      - ./security/certs:/mosquitto/certs:ro
       - mosquitto-data:/mosquitto/data
     restart: unless-stopped
 
@@ -48,10 +52,12 @@ services:
     environment:
       TZ: Asia/Colombo
       MQTT_HOST: mosquitto
+      MQTT_PORT: "8883"
       INFLUX_URL: http://influxdb:8086
       INFLUX_TOKEN: ${INFLUX_TOKEN}
     volumes:
       - ./docker/nodered:/data
+      - ./security/certs:/certs:ro
     depends_on:
       - mosquitto
       - influxdb

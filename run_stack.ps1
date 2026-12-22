@@ -41,6 +41,13 @@ function Test-Port([int]$Port) {
     }
 }
 
+function Get-DotEnv([string]$Key) {
+    if (-not (Test-Path .env)) { return $null }
+    $line = Get-Content .env | Where-Object { $_ -match "^\s*$Key=" } | Select-Object -First 1
+    if ($line) { return ($line -split "=", 2)[1].Trim() }
+    return $null
+}
+
 function New-Secret([int]$Bytes) {
     $b = New-Object byte[] $Bytes
     [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
@@ -52,7 +59,8 @@ if ($Setup) {
     if (Test-Path .env) {
         Write-Host "[stack] .env already exists, keeping it."
     } else {
-        $lines = @("INFLUX_USER=admin", "INFLUX_PASSWORD=$(New-Secret 18)", "INFLUX_TOKEN=$(New-Secret 36)")
+        $lines = @("INFLUX_USER=admin", "INFLUX_PASSWORD=$(New-Secret 18)", "INFLUX_TOKEN=$(New-Secret 36)",
+                   "CO326_TLS=1", "MQTT_CONF=mosquitto_secure.conf")
         Set-Content -Encoding ascii .env $lines -ErrorAction Stop
         Write-Host "[stack] made .env with random InfluxDB password and token."
     }
@@ -64,6 +72,13 @@ if ($Setup) {
     return
 }
 
+# ---------- broker port: 8883 with TLS (Phase 7), 1883 plain ----------
+$secure = (Get-DotEnv "CO326_TLS") -in @("1", "true", "yes", "on")
+if ($env:CO326_TLS) { $secure = $env:CO326_TLS -in @("1", "true", "yes", "on") }
+$mqttPort = if ($secure) { 8883 } else { 1883 }
+if ($secure -and -not (Test-Path "security\certs\ca.crt")) { throw "Secure mode is on but there are no certificates. Run: python scripts\make_certs.py" }
+Write-Host "[stack] MQTT mode: $(if ($secure) { 'TLS with client certificates, port 8883' } else { 'plain, port 1883' })"
+
 # ---------- Docker services ----------
 if (-not $NoDocker) {
     if (-not (Test-Path .env)) { throw "No .env file. Run .\run_stack.ps1 -Setup first." }
@@ -71,25 +86,25 @@ if (-not $NoDocker) {
     if ($LASTEXITCODE -ne 0) { throw "Docker is not running. Start Docker Desktop, wait until it says 'Engine running', then try again." }
 
     $running = @(docker compose ps --status running --services 2>&1 | ForEach-Object { "$_" })
-    if (($running -notcontains "mosquitto") -and (Test-Port 1883)) {
-        $owner = Get-NetTCPConnection -LocalPort 1883 -State Listen -ErrorAction SilentlyContinue |
+    if (($running -notcontains "mosquitto") -and (Test-Port $mqttPort)) {
+        $owner = Get-NetTCPConnection -LocalPort $mqttPort -State Listen -ErrorAction SilentlyContinue |
                  ForEach-Object { (Get-Process -Id $_.OwningProcess).ProcessName } | Select-Object -Unique
-        throw "Port 1883 is already used by: $($owner -join ', '). Close that broker first (for example the Windows mosquitto window, or 'Stop-Service mosquitto')."
+        throw "Port $mqttPort is already used by: $($owner -join ', '). Close that broker first (for example the Windows mosquitto window, or 'Stop-Service mosquitto')."
     }
     Write-Host "[stack] starting Docker services (first time downloads the images)..."
     docker compose up -d
     if ($LASTEXITCODE -ne 0) { throw "docker compose up failed. See the message above." }
 }
 
-Write-Host -NoNewline "[stack] waiting for the broker on port 1883"
+Write-Host -NoNewline "[stack] waiting for the broker on port $mqttPort"
 $ok = $false
 for ($i = 0; $i -lt 30; $i++) {
-    if (Test-Port 1883) { $ok = $true; break }
+    if (Test-Port $mqttPort) { $ok = $true; break }
     Write-Host -NoNewline "."
     Start-Sleep 1
 }
 Write-Host ""
-if (-not $ok) { throw "No broker on localhost:1883 after 30 s." }
+if (-not $ok) { throw "No broker on localhost:$mqttPort after 30 s. Check: docker compose logs mosquitto" }
 Write-Host "[stack] broker is up."
 
 # ---------- Python processes ----------

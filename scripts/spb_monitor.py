@@ -22,6 +22,8 @@ import paho.mqtt.client as mqtt
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tahu"))
 from sparkplug_b import MetricDataType as DT, addMetric  # noqa: E402
 from sparkplug_b_pb2 import Payload                     # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mqtt_security                                    # noqa: E402
 
 
 def value_of(m):
@@ -112,7 +114,7 @@ def main():
     c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"spb-monitor-{os.getpid()}")
     c.on_connect = on_connect
     c.on_message = on_message
-    c.connect(args.host, args.port, keepalive=30)
+    c.connect(args.host, mqtt_security.setup(c, "monitor", args.port), keepalive=30)
     try:
         c.loop_forever()
     except KeyboardInterrupt:

@@ -45,6 +45,7 @@ import sparkplug_b as spb                      # noqa: E402  (Eclipse Tahu core)
 from sparkplug_b import MetricDataType as DT   # noqa: E402
 from sparkplug_b_pb2 import Payload            # noqa: E402
 from edge_model import EdgeModel, MMASTracker, STATUS_TEXT  # noqa: E402
+import mqtt_security                                         # noqa: E402
 
 # Metric map: name -> (alias, datatype). Aliases are announced in BIRTH,
 # then DDATA sends only the alias, which keeps messages small.
@@ -234,7 +235,7 @@ class Gateway:
         if rc.is_failure:
             print(f"[gw] connect refused: {rc}")
             return
-        print(f"[gw] connected to {self.a.host}:{self.a.port} as edge node {self.a.group}/{self.a.node}")
+        print(f"[gw] connected to {self.a.host}:{self.port}{' (TLS)' if self.port == 8883 else ''} as edge node {self.a.group}/{self.a.node}")
         c.subscribe([(self.t("NCMD"), 1), (f"{self.base}/DCMD/{self.a.node}/+", 1),
                      (f"co326/{self.a.site}/+/vibration", 0), (f"co326/{self.a.site}/+/status", 1)]
                     + ([(self.a.model_topic, 1)] if self.a.model_topic else []))
@@ -370,7 +371,8 @@ class Gateway:
     # ---------- run ----------
     def run(self):
         try:
-            self.c.connect(self.a.host, self.a.port, keepalive=self.a.keepalive)
+            self.port = mqtt_security.setup(self.c, self.a.node, self.a.port)
+            self.c.connect(self.a.host, self.port, keepalive=self.a.keepalive)
         except OSError as e:
             raise SystemExit(f"[gw] cannot reach broker at {self.a.host}:{self.a.port} ({e}). Is Mosquitto running?")
         try:

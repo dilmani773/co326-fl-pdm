@@ -200,8 +200,12 @@ return [out, { payload: events }];
 """
 
 # ---------------- config nodes ----------------
-BROKER = add({"id": "co326_broker", "type": "mqtt-broker", "name": "plant broker", "broker": "${MQTT_HOST}",
-              "port": "1883", "clientid": "node-red-twin", "autoConnect": True, "usetls": False,
+TLS = add({"id": "co326_tls", "type": "tls-config", "name": "plant CA + nodered certificate",
+           "cert": "/certs/nodered.crt", "key": "/certs/nodered.key", "ca": "/certs/ca.crt",
+           "certname": "", "keyname": "", "caname": "", "servername": "", "verifyservercert": True,
+           "alpnprotocol": ""})
+BROKER = add({"id": "co326_broker", "type": "mqtt-broker", "name": "plant broker (TLS)", "broker": "${MQTT_HOST}",
+              "port": "${MQTT_PORT}", "tls": TLS, "clientid": "node-red-twin", "autoConnect": True, "usetls": True,
               "protocolVersion": "4", "keepalive": "60", "cleansession": True, "autoUnsubscribe": True,
               "birthTopic": "", "birthQos": "0", "birthRetain": "false", "birthPayload": "", "birthMsg": {},
               "closeTopic": "", "closeQos": "0", "closeRetain": "false", "closePayload": "", "closeMsg": {},
