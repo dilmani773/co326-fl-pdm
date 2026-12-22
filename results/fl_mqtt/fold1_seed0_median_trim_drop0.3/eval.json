@@ -1,0 +1,8 @@
+{
+ "model": "fl_fold1_seed0_median_trim_drop0.3",
+ "fold": 1,
+ "auc_mmas": 0.9093087332589285,
+ "bal_acc": 0.8293526785714285,
+ "healthy_recall": 0.996875,
+ "damaged_recall": 0.6618303571428571
+}

@@ -25,11 +25,15 @@ STATUS_TEXT = {0: "normal", 1: "warning", 2: "abnormal"}
 
 
 class EdgeModel:
-    def __init__(self, path):
-        self.path = Path(path)
-        m = json.loads(self.path.read_text())
+    def __init__(self, source):
+        """source: path to a model JSON file, or the already parsed dict (e.g. from MQTT)."""
+        if isinstance(source, dict):
+            m, self.path = source, None
+        else:
+            self.path = Path(source)
+            m = json.loads(self.path.read_text())
         self.meta = m
-        self.name = m.get("name", self.path.stem)
+        self.name = m.get("name", self.path.stem if self.path else "model")
         self.cols = m["feature_cols"]
         self.layers = [(np.asarray(L["W"], np.float32), np.asarray(L["b"], np.float32), L["act"])
                        for L in m["layers"]]

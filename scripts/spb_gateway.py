@@ -21,6 +21,10 @@ model file from export_model.py (see edge_model.py).
   python scripts/spb_gateway.py
   python scripts/spb_gateway.py --model models/ae_deploy.json
   python scripts/spb_gateway.py --no-model          (stats only)
+
+New models: the gateway also listens on co326/fl/model/latest (retained).
+When the FL server publishes a model there, the gateway loads it, resets
+MMAS and sends new births, so the plant sees the new model name and levels.
 """
 import argparse
 import base64
@@ -117,14 +121,8 @@ class Gateway:
                       f"conditions {list(self.model.norm)}")
             else:
                 print(f"[gw] no model at {args.model}, sending stats only (run export_model.py)")
-        self.mmas = MMASTracker(self.model.n_mmas if self.model else 10)
-        self.metrics = dict(DEVICE_METRICS)
-        if self.model:
-            for i, c in enumerate(self.model.cols):
-                self.metrics[f"Features/{c}"] = (FEATURE_ALIAS0 + i, DT.Float)
-            self.metrics.update(HEALTH_METRICS)
+        self.use_model(self.model)
         self.warned = set()
-
         self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
                              client_id=f"spb-{args.group}-{args.node}")
         self.c.on_connect = self.on_connect
@@ -132,6 +130,30 @@ class Gateway:
         self.c.on_message = self.on_message
         self.c.reconnect_delay_set(min_delay=1, max_delay=10)
         self.arm_death()
+
+    def use_model(self, model):
+        self.model = model
+        self.mmas = MMASTracker(model.n_mmas if model else 10)
+        self.metrics = dict(DEVICE_METRICS)
+        if model:
+            for i, c in enumerate(model.cols):
+                self.metrics[f"Features/{c}"] = (FEATURE_ALIAS0 + i, DT.Float)
+            self.metrics.update(HEALTH_METRICS)
+        for d in self.devices.values() if hasattr(self, "devices") else []:
+            d["status"] = None
+
+    def load_model_message(self, body):
+        if self.a.no_model or not body:
+            return
+        m = EdgeModel(json.loads(body))
+        if self.model and m.name == self.model.name and m.warning == self.model.warning:
+            return
+        self.use_model(m)
+        print(f"[gw] *** new model from {self.a.model_topic}: {m.name}, "
+              f"warning {m.warning:.4f}, abnormal {m.abnormal:.4f} ***")
+        if self.node_born:
+            self.rebirth_all()   # births carry the new model name and alarm levels
+
 
     # ---------- topics ----------
     def t(self, mtype, device=None):
@@ -203,7 +225,8 @@ class Gateway:
             return
         print(f"[gw] connected to {self.a.host}:{self.a.port} as edge node {self.a.group}/{self.a.node}")
         c.subscribe([(self.t("NCMD"), 1), (f"{self.base}/DCMD/{self.a.node}/+", 1),
-                     (f"co326/{self.a.site}/+/vibration", 0), (f"co326/{self.a.site}/+/status", 1)])
+                     (f"co326/{self.a.site}/+/vibration", 0), (f"co326/{self.a.site}/+/status", 1)]
+                    + ([(self.a.model_topic, 1)] if self.a.model_topic else []))
         with self.lock:
             self.rebirth_all()
 
@@ -220,7 +243,9 @@ class Gateway:
         parts = msg.topic.split("/")
         with self.lock:
             try:
-                if parts[0] == "spBv1.0":
+                if msg.topic == self.a.model_topic:
+                    self.load_model_message(msg.payload)
+                elif parts[0] == "spBv1.0":
                     self.handle_command(parts, msg.payload)
                 elif parts[-1] == "status":
                     self.handle_status(parts[2], json.loads(msg.payload))
@@ -350,6 +375,8 @@ def main():
     ap.add_argument("--model", default="models/ae_deploy.json", help="model JSON from export_model.py")
     ap.add_argument("--no-model", action="store_true", help="send stats only")
     ap.add_argument("--condition", default="N15_M07_F10", help="used if a window has no condition")
+    ap.add_argument("--model-topic", default="co326/fl/model/latest",
+                    help="MQTT topic for new models ('' = off)")
     Gateway(ap.parse_args()).run()
 
 
