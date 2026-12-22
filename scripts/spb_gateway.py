@@ -14,11 +14,13 @@ Plays the Raspberry Pi gateway as a normal Python process.
   Commands     : NCMD "Node Control/Rebirth" -> resend all births
                  DCMD is logged for now (used in Phase 6)
 
-This step sends quick window stats. The 10 envelope features and the
-autoencoder score are added in the next step.
+Per window the gateway computes (step 3): quick stats, the 10 envelope
+features, the autoencoder score, MMAS and the alarm status, using the
+model file from export_model.py (see edge_model.py).
 
   python scripts/spb_gateway.py
-  python scripts/spb_gateway.py --group co326 --node gateway1 --site plant1
+  python scripts/spb_gateway.py --model models/ae_deploy.json
+  python scripts/spb_gateway.py --no-model          (stats only)
 """
 import argparse
 import base64
@@ -35,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tahu"))
 import sparkplug_b as spb                      # noqa: E402  (Eclipse Tahu core)
 from sparkplug_b import MetricDataType as DT   # noqa: E402
 from sparkplug_b_pb2 import Payload            # noqa: E402
+from edge_model import EdgeModel, MMASTracker, STATUS_TEXT  # noqa: E402
 
 # Metric map: name -> (alias, datatype). Aliases are announced in BIRTH,
 # then DDATA sends only the alias, which keeps messages small.
@@ -52,13 +55,24 @@ DEVICE_METRICS = {
     "Window/Samples": (15, DT.Int32),
     "Window/Missed": (16, DT.Int32),
     "Link/DelayMs": (17, DT.Float),
+    "Machine/Condition": (18, DT.String),
+    "Edge/ProcessMs": (19, DT.Float),
+}
+HEALTH_METRICS = {  # only when a model is loaded
+    "Health/Score": (40, DT.Float),
+    "Health/MMAS": (41, DT.Float),
+    "Health/Status": (42, DT.Int32),        # 0 normal, 1 warning, 2 abnormal
 }
 DEVICE_PROPS = {  # sent in DBIRTH only
     "Properties/SampleRateHz": (20, DT.Int32),
     "Properties/Unit": (21, DT.String),
     "Properties/Sensor": (22, DT.String),
+    "Properties/Model": (23, DT.String),
+    "Properties/WarningThr": (24, DT.Float),
+    "Properties/AbnormalThr": (25, DT.Float),
 }
-VERSION = "phase5-step2"
+FEATURE_ALIAS0 = 30   # Features/<name> get aliases 30, 31, ...
+VERSION = "phase5-step3"
 
 
 def now_ms():
@@ -93,6 +107,23 @@ class Gateway:
             spb.bdSeq = 0
         self.stats = {"ddata": 0, "bytes": 0}
         self.stopping = False
+
+        self.model = None
+        if not args.no_model:
+            if Path(args.model).exists():
+                self.model = EdgeModel(args.model)
+                print(f"[gw] model {self.model.name}: {len(self.model.cols)} features, "
+                      f"warning {self.model.warning:.4f}, abnormal {self.model.abnormal:.4f}, "
+                      f"conditions {list(self.model.norm)}")
+            else:
+                print(f"[gw] no model at {args.model}, sending stats only (run export_model.py)")
+        self.mmas = MMASTracker(self.model.n_mmas if self.model else 10)
+        self.metrics = dict(DEVICE_METRICS)
+        if self.model:
+            for i, c in enumerate(self.model.cols):
+                self.metrics[f"Features/{c}"] = (FEATURE_ALIAS0 + i, DT.Float)
+            self.metrics.update(HEALTH_METRICS)
+        self.warned = set()
 
         self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
                              client_id=f"spb-{args.group}-{args.node}")
@@ -131,12 +162,17 @@ class Gateway:
     def publish_dbirth(self, m, fs=4000):
         ts = now_ms()
         p = spb.getDeviceBirthPayload()
-        for name, (alias, dt) in DEVICE_METRICS.items():
+        for name, (alias, dt) in self.metrics.items():
             spb.addNullMetric(p, name, alias, dt)
             p.metrics[-1].timestamp = ts
-        addm(p, "Properties/SampleRateHz", *DEVICE_PROPS["Properties/SampleRateHz"], int(fs), ts)
-        addm(p, "Properties/Unit", *DEVICE_PROPS["Properties/Unit"], "g", ts)
-        addm(p, "Properties/Sensor", *DEVICE_PROPS["Properties/Sensor"], "ADXL355 (simulated)", ts)
+        props = {"Properties/SampleRateHz": int(fs), "Properties/Unit": "g",
+                 "Properties/Sensor": "ADXL355 (simulated)"}
+        if self.model:
+            props.update({"Properties/Model": self.model.name,
+                          "Properties/WarningThr": self.model.warning,
+                          "Properties/AbnormalThr": self.model.abnormal})
+        for name, v in props.items():
+            addm(p, name, *DEVICE_PROPS[name], v, ts)
         self.pub(self.t("DBIRTH", m), p)
         self.devices[m]["born"] = True
         print(f"[gw] DBIRTH {m} seq={p.seq}")
@@ -145,6 +181,7 @@ class Gateway:
         p = spb.getDdataPayload()
         self.pub(self.t("DDEATH", m), p)
         self.devices[m]["born"] = False
+        self.mmas.reset(m)
         print(f"[gw] DDEATH {m} seq={p.seq}")
 
     def rebirth_all(self):
@@ -193,8 +230,8 @@ class Gateway:
                 print(f"[gw] error on {msg.topic}: {e!r}")
 
     def dev(self, m):
-        return self.devices.setdefault(m, {"born": False, "online": False,
-                                           "last_seq": None, "missed": 0, "fs": 4000})
+        return self.devices.setdefault(m, {"born": False, "online": False, "last_seq": None,
+                                           "missed": 0, "fs": 4000, "status": None})
 
     def handle_status(self, m, s):
         d = self.dev(m)
@@ -216,20 +253,47 @@ class Gateway:
             d["missed"] += w["seq"] - d["last_seq"] - 1
         d["last_seq"] = w["seq"]
 
+        cond = w.get("condition", self.a.condition)
+        t0 = time.perf_counter()
         values = window_stats(x)
+        health = ""
+        if self.model:
+            feats = self.model.features(x, cond)
+            values.update({f"Features/{c}": feats[c] for c in self.model.cols})
+            score = self.model.score(feats, cond)
+            if score is None:
+                if cond not in self.warned:
+                    print(f"[gw] model has no normalization for condition {cond}, health metrics are null")
+                    self.warned.add(cond)
+                values.update({k: None for k in HEALTH_METRICS})
+            else:
+                mm = self.mmas.update((m, cond), score)
+                st = self.model.status(mm)
+                values.update({"Health/Score": score, "Health/MMAS": mm, "Health/Status": st})
+                health = f" score={score:.4f} mmas={mm:.4f} {STATUS_TEXT[st]}"
+                if st != d["status"]:
+                    if d["status"] is not None:
+                        print(f"[gw] *** {m} status {STATUS_TEXT[d['status']]} -> {STATUS_TEXT[st]} ***")
+                    d["status"] = st
         values.update({"Window/Seq": int(w["seq"]), "Window/Samples": int(x.size),
-                       "Window/Missed": int(d["missed"]), "Link/DelayMs": float(t_rx - w["ts"])})
+                       "Window/Missed": int(d["missed"]), "Link/DelayMs": float(t_rx - w["ts"]),
+                       "Machine/Condition": cond,
+                       "Edge/ProcessMs": (time.perf_counter() - t0) * 1000})
 
         p = spb.getDdataPayload()
         ts = int(w["ts"])  # measurement time = when the machine took the window
         for name, v in values.items():
-            alias, dt = DEVICE_METRICS[name]
-            addm(p, None, alias, dt, v, ts)   # alias only, no name
+            alias, dt = self.metrics[name]
+            if v is None:
+                spb.addNullMetric(p, None, alias, dt)
+                p.metrics[-1].timestamp = ts
+            else:
+                addm(p, None, alias, dt, v, ts)   # alias only, no name
         n = self.pub(self.t("DDATA", m), p)
         self.stats["ddata"] += 1
         self.stats["bytes"] += n
-        print(f"[gw] DDATA {m} seq={p.seq} win={w['seq']} rms={values['Vibration/RMS']:.4f} "
-              f"kurt={values['Vibration/Kurtosis']:.2f} {n} B (raw in: {len(x) * 4 / 1024:.1f} KB)")
+        print(f"[gw] DDATA {m} seq={p.seq} win={w['seq']} rms={values['Vibration/RMS']:.4f}"
+              f"{health} {n} B {values['Edge/ProcessMs']:.1f} ms")
 
     def handle_command(self, parts, body):
         p = Payload.FromString(body)
@@ -283,6 +347,9 @@ def main():
     ap.add_argument("--node", default="gateway1")
     ap.add_argument("--site", default="plant1", help="site of the machine topics co326/<site>/...")
     ap.add_argument("--keepalive", type=int, default=10)
+    ap.add_argument("--model", default="models/ae_deploy.json", help="model JSON from export_model.py")
+    ap.add_argument("--no-model", action="store_true", help="send stats only")
+    ap.add_argument("--condition", default="N15_M07_F10", help="used if a window has no condition")
     Gateway(ap.parse_args()).run()
 
 

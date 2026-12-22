@@ -16,7 +16,7 @@ Examples (PowerShell)
   python scripts/machine_sim.py --machine M1 --mode healthy
   python scripts/machine_sim.py --machine M2 --mode outer --severity 0.6
   python scripts/machine_sim.py --machine M3 --mode degrade --ramp 120
-  python scripts/machine_sim.py --machine M4 --replay data/windows_K001.npy
+  python scripts/machine_sim.py --machine M4 --replay data/replay/KA04_N15_M07_F10.npz
 """
 import argparse
 import base64
@@ -29,16 +29,16 @@ import paho.mqtt.client as mqtt
 
 FS = 4000           # Hz, after downsampling (ADXL355)
 WIN = 4000          # samples per 1 s window
-SHAFT_HZ = 25.0     # 1500 rpm (Paderborn N15 setting)
-BPFO = 76.25        # Hz, 6203 bearing at 1500 rpm
-BPFI = 123.3        # Hz
+BPFO_FACTOR = 3.054  # x shaft speed, 6203 bearing (8 balls, 6.75 / 28.55 mm)
+BPFI_FACTOR = 4.946
 RES_HZ = 1200.0     # structural resonance excited by each impact
 
 
 class SyntheticMachine:
     """Shaft harmonics + sensor noise + bearing impacts that ring a resonance."""
 
-    def __init__(self, mode, severity, ramp_s, seed):
+    def __init__(self, mode, severity, ramp_s, seed, rpm=1500):
+        self.shaft = rpm / 60.0
         self.mode = mode
         self.severity = severity
         self.ramp_s = ramp_s
@@ -55,21 +55,21 @@ class SyntheticMachine:
 
     def window(self, k):
         t = (np.arange(WIN) + k * WIN) / FS
-        x = 0.02 * np.sin(2 * np.pi * SHAFT_HZ * t)
-        x += 0.008 * np.sin(2 * np.pi * 2 * SHAFT_HZ * t + 0.7)
+        x = 0.02 * np.sin(2 * np.pi * self.shaft * t)
+        x += 0.008 * np.sin(2 * np.pi * 2 * self.shaft * t + 0.7)
         x += self.rng.normal(0.0, 0.002, WIN)
 
         sev = self.severity_at(k)
         if sev > 0:
             inner = self.mode == "inner"
-            period = FS / (BPFI if inner else BPFO)
+            period = FS / ((BPFI_FACTOR if inner else BPFO_FACTOR) * self.shaft)
             imp = np.zeros(WIN)
             pos = self.rng.uniform(0, period)
             while pos < WIN:
                 i = int(pos)
                 amp = self.rng.uniform(0.8, 1.2)
                 if inner:  # load zone modulation once per shaft turn
-                    amp *= 0.6 + 0.4 * np.cos(2 * np.pi * SHAFT_HZ * t[i])
+                    amp *= 0.6 + 0.4 * np.cos(2 * np.pi * self.shaft * t[i])
                 imp[i] += amp
                 pos += period * (1 + self.rng.normal(0, 0.01))  # 1% slip
             x += 0.3 * sev * np.convolve(imp, self.kernel)[:WIN]
@@ -79,10 +79,16 @@ class SyntheticMachine:
 
 
 class ReplayMachine:
-    """Loops over real windows saved as a .npy array."""
+    """Loops over real windows from export_replay.py (.npz) or a .npy array."""
 
     def __init__(self, path):
-        arr = np.load(path)
+        self.condition = self.bearing = None
+        if str(path).endswith(".npz"):
+            z = np.load(path)
+            arr = z["vib"]
+            self.condition, self.bearing = str(z["condition"]), str(z["bearing"])
+        else:
+            arr = np.load(path)
         if arr.ndim == 1:
             arr = arr[: len(arr) // WIN * WIN].reshape(-1, WIN)
         if arr.ndim != 2 or arr.shape[1] != WIN:
@@ -91,7 +97,8 @@ class ReplayMachine:
         self.path = path
 
     def window(self, k):
-        return self.arr[k % len(self.arr)], {"mode": "replay", "file": self.path, "row": k % len(self.arr)}
+        return self.arr[k % len(self.arr)], {"mode": "replay", "bearing": self.bearing,
+                                             "file": self.path, "row": k % len(self.arr)}
 
 
 def quick_stats(x):
@@ -118,15 +125,22 @@ def main():
     ap.add_argument("--mode", choices=["healthy", "outer", "inner", "degrade"], default="healthy")
     ap.add_argument("--severity", type=float, default=0.5, help="fault size, 0 to about 1")
     ap.add_argument("--ramp", type=float, default=120, help="degrade mode: seconds to reach full severity")
-    ap.add_argument("--replay", help=".npy file of real windows, shape (n, 4000)")
+    ap.add_argument("--replay", help=".npz from export_replay.py, or .npy of shape (n, 4000)")
+    ap.add_argument("--condition", default="N15_M07_F10",
+                    help="Paderborn operating condition (speed N15 = 1500 rpm, N09 = 900 rpm)")
     ap.add_argument("--rate", type=float, default=1.0, help="windows per second")
     ap.add_argument("--count", type=int, default=0, help="stop after N windows (0 = run until Ctrl+C)")
     ap.add_argument("--qos", type=int, choices=[0, 1], default=0)
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
-    source = ReplayMachine(args.replay) if args.replay else \
-        SyntheticMachine(args.mode, args.severity, args.ramp, args.seed)
+    if args.replay:
+        source = ReplayMachine(args.replay)
+        condition = source.condition or args.condition
+    else:
+        condition = args.condition
+        source = SyntheticMachine(args.mode, args.severity, args.ramp, args.seed,
+                                  rpm=int(condition[1:3]) * 100)
 
     base = f"co326/{args.site}/{args.machine}"
     t_vib, t_status = f"{base}/vibration", f"{base}/status"
@@ -173,6 +187,7 @@ def main():
                 "site": args.site,
                 "machine": args.machine,
                 "fs": FS,
+                "condition": condition,
                 "n": int(x.size),
                 "unit": "g",
                 "encoding": "float32_le_base64",
