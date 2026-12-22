@@ -87,8 +87,10 @@ def qparams(lo, hi):
 
 # ---------- quantized model ----------
 class Int8AE:
-    def __init__(self, edge: EdgeModel, calib_x):
-        """calib_x: normalized float features (rows x 10) used only for activation ranges."""
+    def __init__(self, edge: EdgeModel, calib_x, input_margin=1.0):
+        """calib_x: normalized float features (rows x 10) used only for activation ranges.
+        input_margin: the int8 input range is the calibration range times this factor, so
+        machines that differ from the train machines are not clipped (1 = no margin)."""
         self.edge = edge
         acts = [calib_x]
         h = calib_x
@@ -97,7 +99,9 @@ class Int8AE:
             if act == "relu":
                 h = np.maximum(h, 0)
             acts.append(h)
-        self.in_scale, self.in_zp = qparams(acts[0].min(), acts[0].max())
+        self.in_scale, self.in_zp = qparams(acts[0].min() * input_margin, acts[0].max() * input_margin)
+        self.in_lo = (-128 - self.in_zp) * self.in_scale
+        self.in_hi = (127 - self.in_zp) * self.in_scale
         self.layers = []
         s_in, zp_in = self.in_scale, self.in_zp
         for i, (W, b, act) in enumerate(edge.layers):
@@ -179,12 +183,15 @@ def metrics(fdf, scores, edge, levels=None):
                 "damaged_recall": float((pred[y == 1] == 1).mean())}
 
 
-def evaluate(path, df):
+def evaluate(path, df, margin=1.0):
     edge = EdgeModel(path)
     fold = int(re.search(r"fold(\d+)", Path(path).name).group(1))
     fdf, *_ = make_fold(df, fold - 1)
     V = normalized(edge, fdf)
-    q = Int8AE(edge, V[(fdf.split == "train").to_numpy()])
+    q = Int8AE(edge, V[(fdf.split == "train").to_numpy()], margin)
+    te_rows = (fdf.split == "test").to_numpy()
+    healthy_te = te_rows & (fdf.label == 0).to_numpy()
+    clip = lambda rows: float(((V[rows] < q.in_lo) | (V[rows] > q.in_hi)).any(axis=1).mean())
 
     t = time.perf_counter()
     s_f = np.mean((edge.reconstruct(V) - V) ** 2, axis=1)
@@ -197,7 +204,9 @@ def evaluate(path, df):
     te_q, m_q = metrics(fdf, s_q, edge)                       # int8 with the float32 alarm levels
     lv = int8_levels(fdf, s_q, edge)
     te_r, m_r = metrics(fdf, s_q, edge, lv)                   # int8 with its own alarm levels
-    row = {"model": edge.name, "fold": fold,
+    row = {"model": edge.name, "fold": fold, "input_margin": margin,
+           "clipped_healthy_test_pct": round(100 * clip(healthy_te), 1),
+           "clipped_damaged_test_pct": round(100 * clip(te_rows & ~healthy_te), 1),
            "float32_bytes": sum(W.size + b.size for W, b, _ in edge.layers) * 4,
            "int8_bytes": q.size_bytes(), "macs": q.macs(),
            "score_rel_err_median": float(np.median(np.abs(s_q - s_f) / (s_f + 1e-9))),
@@ -254,6 +263,8 @@ def main():
     ap.add_argument("--models", nargs="+", default=None,
                     help="model JSON files (default: models/fl_fold*_seed*_median_trim.json)")
     ap.add_argument("--emit-c", default="", help="also write C code for this model")
+    ap.add_argument("--input-margin", type=float, nargs="+", default=[1.0],
+                    help="one or more input range factors to compare, e.g. 1 2 3; the C code uses the last one")
     a = ap.parse_args()
     paths = a.models or sorted(glob.glob("models/fl_fold*_seed*_median_trim.json"))
     if not paths:
@@ -261,34 +272,39 @@ def main():
     df = pd.read_csv(FEATURES)
 
     rows = []
-    for p in paths:
-        row, q, V, s_q = evaluate(p, df)
-        rows.append(row)
-        print(f"{row['model']:40s} AUC {row['auc_mmas_float32']:.3f} -> {row['auc_mmas_int8']:.3f}  "
-              f"healthy rec {row['healthy_recall_float32']:.3f} -> {row['healthy_recall_int8']:.3f} "
-              f"(own levels {row['healthy_recall_int8own']:.3f})  agreement {row['status_agreement']:.3f} "
-              f"(own {row['status_agreement_own_levels']:.3f})")
-        if a.emit_c and Path(p).resolve() == Path(a.emit_c).resolve():
-            emit_c(q, V, s_q, row["model"])
+    for margin in a.input_margin:
+        print(f"\n--- input margin {margin:g} ---")
+        for p in paths:
+            row, q, V, s_q = evaluate(p, df, margin)
+            rows.append(row)
+            print(f"{row['model']:30s} AUC {row['auc_mmas_float32']:.3f} -> {row['auc_mmas_int8']:.3f}  "
+                  f"healthy rec {row['healthy_recall_float32']:.3f} -> {row['healthy_recall_int8']:.3f} "
+                  f"(own levels {row['healthy_recall_int8own']:.3f})  agreement {row['status_agreement']:.3f}  "
+                  f"clipped healthy test {row['clipped_healthy_test_pct']}%")
+            if a.emit_c and margin == a.input_margin[-1] and Path(p).resolve() == Path(a.emit_c).resolve():
+                emit_c(q, V, s_q, row["model"])
     if a.emit_c and Path(a.emit_c).resolve() not in [Path(p).resolve() for p in paths]:
-        row, q, V, s_q = evaluate(a.emit_c, df)
+        row, q, V, s_q = evaluate(a.emit_c, df, a.input_margin[-1])
         emit_c(q, V, s_q, row["model"])
 
-    r = pd.DataFrame(rows)
+    allr = pd.DataFrame(rows)
     OUT.parent.mkdir(exist_ok=True)
-    r.to_csv(OUT, index=False)
-    print(f"\n=== float32 vs int8 over {len(r)} models (mean +/- std) ===")
-    print(f"size            {r.float32_bytes.iloc[0]} B float32 -> {r.int8_bytes.iloc[0]} B int8 "
-          f"({r.float32_bytes.iloc[0] / r.int8_bytes.iloc[0]:.1f}x smaller), {r.macs.iloc[0]} MACs per window")
-    print(f"{'':15s} {'float32':>8s} {'int8, float levels':>19s} {'int8, own levels':>17s}")
-    for k in ("auc_mmas", "bal_acc", "healthy_recall", "damaged_recall"):
-        d1 = r[f"{k}_int8"] - r[f"{k}_float32"]
-        d2 = r[f"{k}_int8own"] - r[f"{k}_float32"]
-        print(f"{k:15s} {r[f'{k}_float32'].mean():8.3f} {r[f'{k}_int8'].mean():9.3f} ({d1.mean():+.3f}) "
-              f"{r[f'{k}_int8own'].mean():9.3f} ({d2.mean():+.3f})   max abs diff {d1.abs().max():.3f} / {d2.abs().max():.3f}")
-    print(f"status agreement  float levels {r.status_agreement.mean():.4f} (min {r.status_agreement.min():.4f}), "
-          f"own levels {r.status_agreement_own_levels.mean():.4f} (min {r.status_agreement_own_levels.min():.4f})")
-    print(f"score corr       {r.score_corr.mean():.5f}, median relative score error {r.score_rel_err_median.mean():.4f}")
+    allr.to_csv(OUT, index=False)
+    for margin, r in allr.groupby("input_margin", sort=False):
+        print(f"\n=== float32 vs int8 over {len(r)} models, input margin {margin:g} (means) ===")
+        print(f"size            {r.float32_bytes.iloc[0]} B float32 -> {r.int8_bytes.iloc[0]} B int8 "
+              f"({r.float32_bytes.iloc[0] / r.int8_bytes.iloc[0]:.1f}x smaller), {r.macs.iloc[0]} MACs per window")
+        print(f"{'':15s} {'float32':>8s} {'int8, float levels':>19s} {'int8, own levels':>17s}")
+        for k in ("auc_mmas", "bal_acc", "healthy_recall", "damaged_recall"):
+            d1 = r[f"{k}_int8"] - r[f"{k}_float32"]
+            d2 = r[f"{k}_int8own"] - r[f"{k}_float32"]
+            print(f"{k:15s} {r[f'{k}_float32'].mean():8.3f} {r[f'{k}_int8'].mean():9.3f} ({d1.mean():+.3f}) "
+                  f"{r[f'{k}_int8own'].mean():9.3f} ({d2.mean():+.3f})   max abs diff {d1.abs().max():.3f} / {d2.abs().max():.3f}")
+        print(f"status agreement  float levels {r.status_agreement.mean():.4f} (min {r.status_agreement.min():.4f}), "
+              f"own levels {r.status_agreement_own_levels.mean():.4f} (min {r.status_agreement_own_levels.min():.4f})")
+        print(f"score corr       {r.score_corr.mean():.5f}, median relative score error {r.score_rel_err_median.mean():.4f}")
+        print(f"clipped inputs   healthy test {r.clipped_healthy_test_pct.mean():.1f}% "
+              f"(max {r.clipped_healthy_test_pct.max():.1f}%), damaged test {r.clipped_damaged_test_pct.mean():.1f}%")
     print(f"\nResults: {OUT}")
 
 
